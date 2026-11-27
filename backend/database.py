@@ -57,18 +57,29 @@ def _resolve_postgresql_url() -> tuple[str, str]:
     # 중복 제거
     candidate_dbs = list(dict.fromkeys(candidate_dbs))
 
-    for pw in candidate_passwords:
-        encoded_pw = quote_plus(pw)
-        for db_name in candidate_dbs:
-            test_url = f"postgresql+psycopg2://{pg_user}:{encoded_pw}@{pg_host}:{pg_port}/{db_name}"
-            try:
-                tmp_engine = create_engine(test_url, pool_pre_ping=True, connect_args={"connect_timeout": 3})
-                with tmp_engine.connect() as conn:
-                    conn.execute(text("SELECT 1"))
-                tmp_engine.dispose()
-                return test_url, f"postgresql ({db_name})"
-            except Exception:
-                continue
+    # 포트가 열려 있는지 초고속(0.5초)으로 사전 감지하여 불필요한 타임아웃 지연 방지
+    import socket
+
+    is_port_open = False
+    try:
+        with socket.create_connection((pg_host, int(pg_port)), timeout=0.5):
+            is_port_open = True
+    except Exception:
+        is_port_open = False
+
+    if is_port_open:
+        for pw in candidate_passwords:
+            encoded_pw = quote_plus(pw)
+            for db_name in candidate_dbs:
+                test_url = f"postgresql+psycopg2://{pg_user}:{encoded_pw}@{pg_host}:{pg_port}/{db_name}"
+                try:
+                    tmp_engine = create_engine(test_url, pool_pre_ping=True, connect_args={"connect_timeout": 1})
+                    with tmp_engine.connect() as conn:
+                        conn.execute(text("SELECT 1"))
+                    tmp_engine.dispose()
+                    return test_url, f"postgresql ({db_name})"
+                except Exception:
+                    continue
 
     # PostgreSQL 접속이 아직 안 된 경우에도 서버가 죽지 않도록 기본 URL 구성 (또는 SQLite 폴백)
     default_pw = quote_plus(os.getenv("POSTGRES_PASSWORD") or os.getenv("DB_PASSWORD") or "1234")

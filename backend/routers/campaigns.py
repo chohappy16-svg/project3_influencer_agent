@@ -24,7 +24,7 @@ import httpx
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -33,50 +33,84 @@ import models
 import schemas
 from auth_utils import get_current_user
 from database import get_db
-from services.influencer_analyzer import run_batch_analysis
+from services.influencer_analyzer import (
+    generate_outreach_dm,
+    reanalyze_single_candidate,
+    run_batch_analysis,
+)
 
 router = APIRouter(prefix="/api/campaigns", tags=["Campaigns & Influencer Analysis"])
 results_router = APIRouter(prefix="/api/results", tags=["Influencer Decisions"])
 
 MAX_CANDIDATES_PER_UPLOAD = 50
-HEADER_TOKENS = {"instagram_id", "id", "username", "handle", "인스타아이디", "아이디", "계정"}
+HEADER_TOKENS = {"instagram_id", "id", "username", "handle", "인스타아이디", "아이디", "계정", "none", "nan", "null", "p", "reel", "explore", "stories"}
+HANDLE_PATTERN = re.compile(r"(?:https?://(?:www\.)?instagram\.com/|@)?([a-zA-Z0-9._]{2,30})/?")
 
 
 def _parse_instagram_ids(raw_bytes: bytes, filename: str) -> List[str]:
     """
-    업로드된 파일(.csv, .txt) 또는 수기 입력 가상 파일에서 인스타그램 아이디를 정제 추출합니다.
-    - @ 기호 제거, 프로필 링크(URL)에서 순수 사용자명 추출, 헤더 행 제외, 중복 자동 필터링
-    - 한 번에 최대 50명까지 지원
+    업로드된 파일(.xlsx, .csv, .txt) 또는 수기 입력 가상 파일에서 인스타그램 아이디를 정제 추출합니다.
+    - .xlsx: openpyxl 기반 전체 시트/셀을 순회하여 @handle, URL, 순수 아이디 일괄 추출
+    - .csv / .txt: 행/열/구분자 파싱 및 정규식 정제
+    - 헤더 행 제외, 중복 자동 필터링, 최대 50명까지 지원
     """
-    text = raw_bytes.decode("utf-8-sig", errors="ignore").strip()
-    if not text:
-        return []
-
     raw_items: List[str] = []
-    if filename.lower().endswith(".csv"):
-        reader = csv.reader(io.StringIO(text))
-        for row in reader:
-            if not row:
-                continue
-            raw_items.append(row[0].strip())
+    fname = (filename or "").lower()
+
+    if fname.endswith((".xlsx", ".xlsm", ".xltx")):
+        try:
+            wb = load_workbook(io.BytesIO(raw_bytes), data_only=True)
+            for sheet in wb.worksheets:
+                for row in sheet.iter_rows(values_only=True):
+                    for cell in row:
+                        if cell is not None:
+                            val = str(cell).strip()
+                            if val:
+                                raw_items.append(val)
+        except Exception:
+            pass
+    elif fname.endswith(".csv"):
+        text = raw_bytes.decode("utf-8-sig", errors="ignore").strip()
+        if text:
+            reader = csv.reader(io.StringIO(text))
+            for row in reader:
+                for col in row:
+                    val = col.strip()
+                    if val:
+                        raw_items.append(val)
     else:
-        for line in re.split(r"[\r\n,;]+", text):
-            token = line.strip()
-            if token:
-                raw_items.append(token)
+        text = raw_bytes.decode("utf-8-sig", errors="ignore").strip()
+        if text:
+            for line in re.split(r"[\r\n,;]+", text):
+                token = line.strip()
+                if token:
+                    raw_items.append(token)
 
     cleaned_ids: List[str] = []
     seen = set()
     for item in raw_items:
-        candidate = item.strip().lstrip("@").strip()
-        if not candidate or candidate.lower() in HEADER_TOKENS:
+        token = item.strip()
+        if not token or token.lower() in HEADER_TOKENS:
             continue
+
         # URL이 들어온 경우 마지막 경로 추출 (예: https://instagram.com/user_id/)
-        if "instagram.com/" in candidate.lower():
-            candidate = candidate.rstrip("/").split("/")[-1].split("?")[0]
-        if candidate and candidate.lower() not in seen:
+        if "instagram.com/" in token.lower():
+            candidate = token.rstrip("/").split("/")[-1].split("?")[0].lstrip("@").strip()
+        else:
+            m = HANDLE_PATTERN.search(token)
+            candidate = m.group(1).lstrip("@").strip() if m else token.lstrip("@").strip()
+
+        if (
+            candidate
+            and len(candidate) >= 2
+            and candidate.lower() not in seen
+            and candidate.lower() not in HEADER_TOKENS
+            and re.match(r"^[a-zA-Z0-9._]{2,30}$", candidate)
+            and not re.match(r"^[0-9.]+$", candidate)
+        ):
             seen.add(candidate.lower())
             cleaned_ids.append(candidate)
+
         if len(cleaned_ids) >= MAX_CANDIDATES_PER_UPLOAD:
             break
 
@@ -309,14 +343,15 @@ def permanent_delete_campaign(
 
 
 @router.post("/{campaign_id}/upload", response_model=schemas.BatchUploadResponse)
+@router.post("/{campaign_id}/upload-file", response_model=schemas.BatchUploadResponse)
 async def upload_and_analyze_candidates(
     campaign_id: int,
-    file: UploadFile = File(..., description="인스타그램 아이디 목록이 담긴 .csv 또는 .txt 파일 (최대 50명)"),
+    file: UploadFile = File(..., description="인스타그램 아이디 목록이 담긴 .xlsx, .csv 또는 .txt 파일 (최대 50명)"),
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    [2단계 핵심 엔진] .csv/.txt 파일(최대 50명)을 업로드받아 투트랙 AI 비동기 병렬 분석을 수행합니다.
+    [2단계 핵심 엔진 & Phase 1 A안] .xlsx/.csv/.txt 파일(최대 50명)을 업로드받아 투트랙 AI 비동기 병렬 분석을 수행합니다.
     - 1차(Gemini 2.5 Flash): 광고 봇·비공개 계정 즉시 REJECT
     - 2차(GPT-4o): 생존 후보 미디어 3장 규격화, UNKNOWN 환각 방어 정밀 분석 및 원고료 산정
     - token_usages 비용 로깅 후 overall_match_percentage 내림차순 정렬 반환
@@ -330,8 +365,9 @@ async def upload_and_analyze_candidates(
         raise HTTPException(status_code=404, detail="해당 캠페인을 찾을 수 없거나 접근 권한이 없습니다.")
 
     filename = file.filename or "candidates.txt"
-    if not (filename.lower().endswith(".txt") or filename.lower().endswith(".csv")):
-        raise HTTPException(status_code=400, detail=".csv 또는 .txt 파일만 업로드 가능합니다.")
+    fname_lower = filename.lower()
+    if not (fname_lower.endswith(".txt") or fname_lower.endswith(".csv") or fname_lower.endswith(".xlsx") or fname_lower.endswith(".xlsm")):
+        raise HTTPException(status_code=400, detail=".xlsx, .csv 또는 .txt 파일만 업로드 가능합니다.")
 
     raw_bytes = await file.read()
     instagram_ids = _parse_instagram_ids(raw_bytes, filename)
@@ -722,6 +758,216 @@ def delete_candidate_result(
         "deleted_id": result_id,
         "campaign_id": camp_id,
     }
+
+
+@results_router.post("/{result_id}/re-analyze", response_model=schemas.ReAnalyzeResponse)
+async def reanalyze_result_in_campaign(
+    result_id: int,
+    req: schemas.ReAnalyzeRequest,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    [Phase 1 A안] 기존 분석 결과를 활용하여 다른 캠페인 기준에 맞춰 인스타그램 재크롤링 없이 3초 만에 재분석합니다.
+    - 기존 프로필, 썸네일 3장, 활동 지표를 100% 재활용하여 API 비용과 시간을 절감합니다.
+    - 대상 신규 캠페인(target_campaign_id)의 5대 가이드라인으로 새롭게 평가한 결과를 해당 캠페인에 등록합니다.
+    """
+    orig_result = (
+        db.query(models.InfluencerResult)
+        .join(models.Campaign, models.InfluencerResult.campaign_id == models.Campaign.id)
+        .filter(models.InfluencerResult.id == result_id, models.Campaign.user_id == current_user.id)
+        .first()
+    )
+    if not orig_result:
+        raise HTTPException(status_code=404, detail="분석 결과 후보를 찾을 수 없거나 접근 권한이 없습니다.")
+
+    target_campaign = (
+        db.query(models.Campaign)
+        .filter(models.Campaign.id == req.target_campaign_id, models.Campaign.user_id == current_user.id)
+        .first()
+    )
+    if not target_campaign:
+        raise HTTPException(status_code=404, detail="대상 캠페인을 찾을 수 없거나 접근 권한이 없습니다.")
+
+    if target_campaign.id == orig_result.campaign_id:
+        raise HTTPException(status_code=400, detail="현재 소속된 캠페인과 동일한 캠페인으로는 재분석할 수 없습니다.")
+
+    existing_in_target = (
+        db.query(models.InfluencerResult)
+        .filter(
+            models.InfluencerResult.campaign_id == target_campaign.id,
+            func.lower(models.InfluencerResult.instagram_id) == orig_result.instagram_id.lower(),
+        )
+        .first()
+    )
+
+    brand_dna_text = ""
+    if target_campaign.brand_dna:
+        brand_dna_text = target_campaign.brand_dna.full_dna_text or ""
+    elif current_user.brand_dnas:
+        brand_dna_text = current_user.brand_dnas[0].full_dna_text or ""
+
+    existing_dict = {
+        "instagram_id": orig_result.instagram_id,
+        "full_name": orig_result.full_name,
+        "followers_count": orig_result.followers_count,
+        "posts_count": orig_result.posts_count,
+        "engagement_rate": orig_result.engagement_rate,
+        "primary_format": orig_result.primary_format,
+        "one_line_verdict": orig_result.one_line_verdict,
+        "thumbnails_json": orig_result.thumbnails_json,
+    }
+
+    new_eval = await reanalyze_single_candidate(
+        existing_result=existing_dict,
+        brand_dna=brand_dna_text,
+        target_campaign_appeal=target_campaign.campaign_appeal or "",
+        target_preferred_format=target_campaign.preferred_format or "MIXED",
+    )
+
+    if existing_in_target:
+        target_record = existing_in_target
+        target_record.influencer_tier = new_eval["influencer_tier"]
+        target_record.recommended_fee = new_eval["recommended_fee"]
+        target_record.overall_match_percentage = new_eval["overall_match_percentage"]
+        target_record.fit_status = new_eval["fit_status"]
+        target_record.approval_state = "PENDING"
+        target_record.skin_type = new_eval["skin_type"]
+        target_record.family_pet_exposure = new_eval["family_pet_exposure"]
+        target_record.communication_authenticity = new_eval["communication_authenticity"]
+        target_record.one_line_verdict = new_eval["one_line_verdict"]
+        target_record.rationale_json = json.dumps(new_eval["rationale_bullets"], ensure_ascii=False)
+        target_record.media_analysis_json = new_eval["media_analysis_json"]
+        target_record.thumbnails_json = new_eval["thumbnails_json"]
+    else:
+        target_record = models.InfluencerResult(
+            campaign_id=target_campaign.id,
+            instagram_id=new_eval["instagram_id"],
+            full_name=new_eval["full_name"],
+            followers_count=new_eval["followers_count"],
+            posts_count=new_eval["posts_count"],
+            engagement_rate=new_eval["engagement_rate"],
+            influencer_tier=new_eval["influencer_tier"],
+            primary_format=new_eval["primary_format"],
+            recommended_fee=new_eval["recommended_fee"],
+            overall_match_percentage=new_eval["overall_match_percentage"],
+            fit_status=new_eval["fit_status"],
+            approval_state="PENDING",
+            skin_type=new_eval["skin_type"],
+            family_pet_exposure=new_eval["family_pet_exposure"],
+            communication_authenticity=new_eval["communication_authenticity"],
+            one_line_verdict=new_eval["one_line_verdict"],
+            rationale_json=json.dumps(new_eval["rationale_bullets"], ensure_ascii=False),
+            media_analysis_json=new_eval["media_analysis_json"],
+            thumbnails_json=new_eval["thumbnails_json"],
+        )
+        db.add(target_record)
+        target_campaign.total_candidates = (target_campaign.total_candidates or 0) + 1
+
+    db.commit()
+    db.refresh(target_record)
+
+    bullets = []
+    if target_record.rationale_json:
+        try:
+            bullets = json.loads(target_record.rationale_json)
+        except Exception:
+            bullets = [target_record.rationale_json]
+
+    thumbs = []
+    if target_record.thumbnails_json:
+        try:
+            thumbs = json.loads(target_record.thumbnails_json)
+        except Exception:
+            thumbs = []
+
+    result_item = schemas.InfluencerResultItem(
+        id=target_record.id,
+        campaign_id=target_record.campaign_id,
+        instagram_id=target_record.instagram_id,
+        full_name=target_record.full_name,
+        followers_count=target_record.followers_count,
+        posts_count=target_record.posts_count,
+        engagement_rate=target_record.engagement_rate,
+        influencer_tier=target_record.influencer_tier,
+        primary_format=target_record.primary_format,
+        recommended_fee=target_record.recommended_fee,
+        overall_match_percentage=target_record.overall_match_percentage,
+        fit_status=target_record.fit_status,
+        approval_state=target_record.approval_state,
+        skin_type=target_record.skin_type,
+        family_pet_exposure=target_record.family_pet_exposure,
+        communication_authenticity=target_record.communication_authenticity,
+        one_line_verdict=target_record.one_line_verdict,
+        rationale_bullets=bullets,
+        thumbnails=thumbs,
+        track_stage_completed="RE_ANALYZED_CACHE",
+    )
+
+    return schemas.ReAnalyzeResponse(
+        message=f"'{target_campaign.title}' 캠페인 기준에 맞게 재분석이 완료되었습니다.",
+        target_campaign_id=target_campaign.id,
+        target_campaign_title=target_campaign.title,
+        result=result_item,
+    )
+
+
+@results_router.post("/{result_id}/generate-dm", response_model=schemas.GenerateDmResponse)
+async def generate_dm_for_influencer(
+    result_id: int,
+    req: schemas.GenerateDmRequest,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    [Phase 1 A안] 선정/적합 후보에 대해 AI가 피드 분석 결과와 제품 정보를 융합한 1:1 맞춤형 섭외 DM 초안을 생성합니다.
+    """
+    result = (
+        db.query(models.InfluencerResult)
+        .join(models.Campaign, models.InfluencerResult.campaign_id == models.Campaign.id)
+        .filter(models.InfluencerResult.id == result_id, models.Campaign.user_id == current_user.id)
+        .first()
+    )
+    if not result:
+        raise HTTPException(status_code=404, detail="해당 후보를 찾을 수 없거나 접근 권한이 없습니다.")
+
+    campaign = result.campaign
+    bullets = []
+    if result.rationale_json:
+        try:
+            bullets = json.loads(result.rationale_json)
+        except Exception:
+            bullets = [result.rationale_json]
+
+    brand_name = current_user.company_name
+    if campaign.brand_dna and campaign.brand_dna.brand_name:
+        brand_name = campaign.brand_dna.brand_name
+
+    dm_res = await generate_outreach_dm(
+        instagram_id=result.instagram_id,
+        influencer_name=result.full_name,
+        product_name=campaign.product_name or campaign.title,
+        campaign_title=campaign.title,
+        campaign_appeal=campaign.campaign_appeal or "",
+        one_line_verdict=result.one_line_verdict,
+        rationale_bullets=bullets,
+        primary_format=result.primary_format or campaign.preferred_format or "FEED",
+        brand_name=brand_name,
+        tone=req.tone or "FRIENDLY_PROFESSIONAL",
+        additional_point=req.additional_point,
+    )
+
+    return schemas.GenerateDmResponse(
+        result_id=result.id,
+        instagram_id=result.instagram_id,
+        influencer_name=result.full_name,
+        product_name=campaign.product_name or campaign.title,
+        campaign_title=campaign.title,
+        dm_subject=dm_res["dm_subject"],
+        dm_text=dm_res["dm_text"],
+        model_used=dm_res["model_used"],
+        created_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    )
 
 
 @router.get("/{campaign_id}/export")

@@ -281,3 +281,42 @@ class DecisionResponse(BaseModel):
     campaign_id: int
     campaign_cumulative_cost_krw: float
     campaign_total_tokens: int
+
+
+# ==============================================================================
+# 5. Phase 1 (A안) 신규 스키마: 다른 캠페인 재분석 & 1:1 맞춤형 섭외 DM 생성
+# ==============================================================================
+class ReAnalyzeRequest(BaseModel):
+    target_campaign_id: int = Field(..., description="재분석 대상 신규 캠페인 ID", examples=[2])
+
+
+class ReAnalyzeResponse(BaseModel):
+    message: str
+    target_campaign_id: int
+    target_campaign_title: str
+    result: InfluencerResultItem
+
+
+class GenerateDmRequest(BaseModel):
+    tone: Optional[str] = Field(
+        default="FRIENDLY_PROFESSIONAL",
+        description="DM 어조 (FRIENDLY_PROFESSIONAL: 정중하고 세련됨 | WARM_CASUAL: 친근하고 다정함 | HIGH_PREMIUM: 격식있는 프리미엄)",
+        examples=["FRIENDLY_PROFESSIONAL"],
+    )
+    additional_point: Optional[str] = Field(
+        default=None,
+        description="추가 강조 사항 (예: 신제품 론칭 사전 체험, 팝업스토어 초대 등)",
+        examples=["이번 봄 신제품 론칭 사전 체험단 초대"],
+    )
+
+
+class GenerateDmResponse(BaseModel):
+    result_id: int
+    instagram_id: str
+    influencer_name: Optional[str] = None
+    product_name: str
+    campaign_title: str
+    dm_subject: str
+    dm_text: str
+    model_used: str
+    created_at: str

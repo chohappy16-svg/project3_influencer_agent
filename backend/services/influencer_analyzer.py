@@ -673,7 +673,6 @@ async def _run_track2_gpt4o_evaluation(
     )
     p_tok, c_tok = 1650, 420
     usd, krw = _calc_cost_krw("gpt4o", p_tok, c_tok)
-    fallback_eval = _apply_hard_constraints_guardrail(fallback_eval, campaign_appeal)
     return fallback_eval, p_tok, c_tok, usd, krw, round(time.perf_counter() - start_t, 3)
 
 
@@ -809,3 +808,202 @@ async def run_batch_analysis(
         for ig_id in instagram_ids
     ]
     return await asyncio.gather(*tasks)
+
+
+async def reanalyze_single_candidate(
+    existing_result: Dict[str, Any],
+    brand_dna: str,
+    target_campaign_appeal: str,
+    target_preferred_format: str = "MIXED",
+) -> Dict[str, Any]:
+    """
+    [Phase 1 A안 핵심 최적화] 이미 분석 완료된 인플루언서 레코드를 기반으로 새 캠페인 기준에 맞게 즉시 재분석합니다.
+    - 인스타그램 웹 크롤링 과정을 100% 생략하여 비용과 지연 시간을 획기적으로 절감합니다.
+    - 기존 썸네일/미디어 정보와 새 캠페인의 5대 가이드라인만을 대조하여 적합도를 재산정합니다.
+    """
+    ig_id = str(existing_result.get("instagram_id", "")).strip().lstrip("@")
+    followers = int(existing_result.get("followers_count", 0))
+    tier, fee = estimate_tier_and_fee(followers, preferred_format=target_preferred_format)
+    primary_format = existing_result.get("primary_format", "FEED")
+
+    thumbnails = []
+    raw_thumbs = existing_result.get("thumbnails_json")
+    if isinstance(raw_thumbs, str) and raw_thumbs:
+        try:
+            thumbnails = json.loads(raw_thumbs)
+        except Exception:
+            thumbnails = []
+    elif isinstance(raw_thumbs, list):
+        thumbnails = raw_thumbs
+
+    profile = {
+        "instagram_id": ig_id,
+        "full_name": existing_result.get("full_name") or ig_id,
+        "followers_count": followers,
+        "posts_count": int(existing_result.get("posts_count", 0)),
+        "engagement_rate": float(existing_result.get("engagement_rate", 0.0)),
+        "bio": "",
+        "captions": [existing_result.get("one_line_verdict") or ""],
+        "image_urls": thumbnails,
+        "b64_images": [],
+        "source": "re_analyzed_cache",
+    }
+
+    t2_res, t2_pt, t2_ct, t2_usd, t2_krw, t2_lat = await _run_track2_gpt4o_evaluation(
+        profile=profile,
+        b64_images=[],
+        brand_dna=brand_dna,
+        campaign_appeal=target_campaign_appeal,
+        preferred_format=target_preferred_format,
+        primary_format=primary_format,
+    )
+
+    final_match_pct = t2_res.overall_match_percentage
+    if target_preferred_format == "REELS" and primary_format == "REELS":
+        final_match_pct = min(98, final_match_pct + 5)
+    elif target_preferred_format == "FEED" and primary_format == "FEED":
+        final_match_pct = min(98, final_match_pct + 3)
+
+    return {
+        "instagram_id": ig_id,
+        "full_name": profile["full_name"],
+        "followers_count": followers,
+        "posts_count": profile["posts_count"],
+        "engagement_rate": profile["engagement_rate"],
+        "influencer_tier": tier,
+        "primary_format": primary_format,
+        "recommended_fee": fee,
+        "overall_match_percentage": final_match_pct,
+        "fit_status": t2_res.fit_status,
+        "approval_state": "PENDING",
+        "skin_type": t2_res.skin_type,
+        "family_pet_exposure": t2_res.family_pet_exposure,
+        "communication_authenticity": t2_res.communication_authenticity,
+        "one_line_verdict": t2_res.one_line_verdict,
+        "rationale_bullets": t2_res.rationale_bullets,
+        "media_analysis_json": json.dumps([m.model_dump() for m in t2_res.media_analysis], ensure_ascii=False),
+        "thumbnails_json": json.dumps(thumbnails, ensure_ascii=False),
+        "track_stage_completed": "RE_ANALYZED_CACHE",
+    }
+
+
+async def generate_outreach_dm(
+    instagram_id: str,
+    influencer_name: Optional[str],
+    product_name: str,
+    campaign_title: str,
+    campaign_appeal: str,
+    one_line_verdict: Optional[str] = None,
+    rationale_bullets: Optional[List[str]] = None,
+    primary_format: Optional[str] = "FEED",
+    brand_name: Optional[str] = None,
+    tone: str = "FRIENDLY_PROFESSIONAL",
+    additional_point: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    [Phase 1 A안] 후보 분석 결과(WHY, 톤앤매너)를 바탕으로 1:1 맞춤형 인스타그램 섭외 DM 초안 자동 생성
+    - Gemini 1.5/2.5 Flash를 1순위로 사용하여 정중하고 감성적인 한국어 메시지 즉시 생성
+    - 오류 또는 API 미설정 시에도 실무에 바로 쓸 수 있는 고품질 스마트 템플릿 반환
+    """
+    brand = brand_name or "브랜드 마케팅팀"
+    name = influencer_name or f"@{instagram_id}"
+    fmt_kr = "릴스 숏폼 영상" if primary_format == "REELS" else "피드 포스팅"
+    why_text = one_line_verdict or "자연스러운 데일리 감성과 진정성 있는 소통"
+    bullets_text = " / ".join(rationale_bullets or [])
+
+    tone_instruction = {
+        "FRIENDLY_PROFESSIONAL": "정중하고 신뢰감 있으면서도 트렌디하고 세련된 어조",
+        "WARM_CASUAL": "팬처럼 친근하고 다정하며 따뜻한 칭찬이 담긴 친근한 어조",
+        "HIGH_PREMIUM": "격식 있고 고급스러우며 브랜드의 헤리티지를 강조하는 품격 있는 어조",
+    }.get(tone, "정중하고 세련된 어조")
+
+    prompt = (
+        f"당신은 트렌디한 뷰티/라이프스타일 브랜드 '{brand}'의 B2B 인플루언서 섭외 담당 마케터입니다.\n"
+        f"아래 인플루언서 정보와 캠페인 내용을 바탕으로, 상대방이 기분 좋게 제안을 수락할 수 있는 "
+        f"'1:1 맞춤형 인스타그램 협찬 섭외 DM'을 작성해 주세요.\n\n"
+        f"[인플루언서 정보]\n"
+        f"- 계정: @{instagram_id} ({name})\n"
+        f"- 피드 분위기 및 선정 이유(WHY): {why_text}\n"
+        f"- 세부 평가 근거: {bullets_text}\n"
+        f"- 희망 콘텐츠 포맷: {fmt_kr}\n\n"
+        f"[협찬 캠페인 정보]\n"
+        f"- 캠페인명: {campaign_title}\n"
+        f"- 제공 제품: {product_name}\n"
+        f"- 가이드라인 요약: {campaign_appeal[:200]}\n"
+        f"- 추가 요청 사항: {additional_point or '없음'}\n"
+        f"- 어조: {tone_instruction}\n\n"
+        f"[작성 가이드라인]\n"
+        f"1. 인플루언서의 피드 감성과 평소 톤앤매너를 구체적으로 칭찬하며 친근하게 인사하세요.\n"
+        f"2. 제품({product_name})이 인플루언서님의 이미지와 어떻게 어울리는지 섭외 이유를 진정성 있게 언급하세요.\n"
+        f"3. 본품 제공 및 원고료 협의(제품 시딩 및 별도 지원 혜택) 가능함을 정중히 안내하세요.\n"
+        f"4. 회신 부담을 줄이는 매너 있는 마무리 인사를 작성하세요.\n"
+        f"5. 모바일 인스타 DM으로 읽기 편하게 적절한 단락 구분과 이모지를 활용하세요.\n\n"
+        f'반드시 다음 JSON 형식으로만 응답하세요:\n'
+        f'{{"dm_subject": "DM 한 줄 핵심 제목 (예: [브랜드명] 크리에이터 00님, 00 신제품 협찬 제안드립니다 ✨)", "dm_text": "DM 본문 전체 텍스트"}}'
+    )
+
+    gemini_key = (os.getenv("GEMINI_API_Key") or os.getenv("GEMINI_API_KEY") or "").strip()
+    if gemini_key:
+        try:
+            from google import genai
+
+            def _call_gemini_dm():
+                client = genai.Client(api_key=gemini_key)
+                return client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=prompt,
+                    config={"response_mime_type": "application/json"},
+                )
+
+            resp = await asyncio.to_thread(_call_gemini_dm)
+            parsed = json.loads((resp.text or "").strip())
+            if parsed.get("dm_text"):
+                return {
+                    "dm_subject": parsed.get("dm_subject", f"[{brand}] @{instagram_id} 크리에이터님, 협찬 제안드립니다."),
+                    "dm_text": parsed["dm_text"],
+                    "model_used": "gemini-2.5-flash",
+                }
+        except Exception:
+            pass
+
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if openai_key:
+        try:
+            client = AsyncOpenAI(api_key=openai_key)
+            o_resp = await client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"},
+                temperature=0.7,
+            )
+            parsed = json.loads(o_resp.choices[0].message.content)
+            if parsed.get("dm_text"):
+                return {
+                    "dm_subject": parsed.get("dm_subject", f"[{brand}] @{instagram_id} 크리에이터님, 협찬 제안드립니다."),
+                    "dm_text": parsed["dm_text"],
+                    "model_used": "gpt-4o-mini",
+                }
+        except Exception:
+            pass
+
+    # 스마트 템플릿 폴백
+    dm_subject = f"[{brand}] @{instagram_id} 크리에이터님, '{product_name}' 협찬 제안드립니다 ✨"
+    dm_text = (
+        f"안녕하세요, @{instagram_id} 크리에이터님! ✨\n"
+        f"{brand} 마케팅 담당자입니다.\n\n"
+        f"평소 피드 올려주시는 콘텐츠들을 너무 인상 깊게 보아왔습니다. "
+        f"특히 {why_text} 특유의 맑고 세련된 무드가 저희 브랜드의 결 및 이번 신제품 콘셉트와 "
+        f"정말 잘 어울린다고 생각되어 설레는 마음으로 DM 드리게 되었습니다.\n\n"
+        f"이번에 저희 브랜드에서 새로 선보이는 [{product_name}] 제품을 가장 먼저 경험해 보실 수 있도록 "
+        f"정품 협찬 및 {fmt_kr} 콘텐츠 협업을 제안드리고자 합니다. "
+        f"(진행 시 본품 제공과 함께 원고료/협찬 혜택은 편하게 협의 가능합니다.)\n\n"
+        f"{f'추가 안내: {additional_point}' if additional_point else '자세한 가이드라인과 혜택은 회신 주시면 바로 전달드리겠습니다.'}\n\n"
+        f"긍정적으로 검토해 주시고 회신 주신다면 상세한 일정과 진행 사항을 친절히 안내해 드리겠습니다. "
+        f"오늘도 편안하고 따뜻한 하루 보내세요! 감사합니다. 🌿\n\n"
+        f"- {brand} 마케팅팀 드림"
+    )
+    return {
+        "dm_subject": dm_subject,
+        "dm_text": dm_text,
+        "model_used": "smart-template-engine",
+    }
