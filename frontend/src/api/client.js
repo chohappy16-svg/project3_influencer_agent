@@ -82,6 +82,7 @@ export const campaignsApi = {
     apiClient
       .post(`/api/results/${resultId}/generate-dm`, {
         tone: payload.tone || 'FRIENDLY_PROFESSIONAL',
+        offer_type: payload.offer_type || null,
         additional_point: payload.additional_point || null,
       })
       .then((r) => r.data),

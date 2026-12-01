@@ -943,6 +943,15 @@ async def generate_dm_for_influencer(
     if campaign.brand_dna and campaign.brand_dna.brand_name:
         brand_name = campaign.brand_dna.brand_name
 
+    # 협찬 조건 자동 판단 (무상 시딩 / 0원 계정은 원고료 언급을 원천 차단)
+    fee_str = (result.recommended_fee or "").strip()
+    if req.offer_type:
+        effective_offer_type = req.offer_type
+    elif not fee_str or "무상" in fee_str or "0원" in fee_str or "불가" in fee_str or "확인 필요" in fee_str:
+        effective_offer_type = "FREE_SEEDING"
+    else:
+        effective_offer_type = "PAID_COLLAB"
+
     dm_res = await generate_outreach_dm(
         instagram_id=result.instagram_id,
         influencer_name=result.full_name,
@@ -954,6 +963,7 @@ async def generate_dm_for_influencer(
         primary_format=result.primary_format or campaign.preferred_format or "FEED",
         brand_name=brand_name,
         tone=req.tone or "FRIENDLY_PROFESSIONAL",
+        offer_type=effective_offer_type,
         additional_point=req.additional_point,
     )
 

@@ -30,6 +30,7 @@ from auth_utils import create_access_token, hash_password
 from main import app
 from routers.campaigns import _parse_instagram_ids
 from services.influencer_analyzer import (
+    _run_track1_gemini_screening,
     generate_outreach_dm,
     reanalyze_single_candidate,
 )
@@ -165,6 +166,39 @@ def test_generate_outreach_dm_logic():
     assert len(dm_res["dm_text"]) > 30
     assert "@dailyjenna" in dm_res["dm_text"] or "제나" in dm_res["dm_text"]
     assert "시카 수분 앰플" in dm_res["dm_text"] or "클린랩" in dm_res["dm_text"]
+    # 기본 무상 시딩 모드에서는 원고료 여지 문구가 절대 포함되면 안 됨
+    assert "원고료" not in dm_res["dm_text"]
+
+
+def test_zero_feed_or_private_blocked_in_track1():
+    """게시물 0개 또는 수집된 미디어/캡션 0건 계정은 Track 1에서 즉시 차단되어 환각 적합 판정이 나지 않는지 검증"""
+    import asyncio
+
+    empty_profile = {
+        "instagram_id": "empty_ghost_user",
+        "full_name": "empty_ghost_user",
+        "is_private": False,
+        "followers_count": 3200,
+        "posts_count": 0,
+        "engagement_rate": 0.0,
+        "bio": "",
+        "captions": [],
+        "image_urls": [],
+        "b64_images": [],
+        "source": "instagram_live_meta",
+    }
+    res, *_ = asyncio.run(_run_track1_gemini_screening(empty_profile, "클린 뷰티 브랜드 DNA"))
+    assert res.passed is False
+    assert res.is_private is True
+
+    unfetchable_profile = {
+        **empty_profile,
+        "posts_count": 50,
+        "source": "fetch_unavailable",
+    }
+    res2, *_ = asyncio.run(_run_track1_gemini_screening(unfetchable_profile, "클린 뷰티 브랜드 DNA"))
+    assert res2.passed is False
+    assert res2.is_private is True
 
 
 # ==============================================================================

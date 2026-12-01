@@ -303,6 +303,11 @@ class GenerateDmRequest(BaseModel):
         description="DM 어조 (FRIENDLY_PROFESSIONAL: 정중하고 세련됨 | WARM_CASUAL: 친근하고 다정함 | HIGH_PREMIUM: 격식있는 프리미엄)",
         examples=["FRIENDLY_PROFESSIONAL"],
     )
+    offer_type: Optional[Literal["FREE_SEEDING", "PAID_COLLAB"]] = Field(
+        default=None,
+        description="협찬 조건 (FREE_SEEDING: 무상 제품 시딩 전용 / PAID_COLLAB: 원고료 포함 유가 협업). 미지정 시 예상 원고료 기준 자동 판단",
+        examples=["FREE_SEEDING"],
+    )
     additional_point: Optional[str] = Field(
         default=None,
         description="추가 강조 사항 (예: 신제품 론칭 사전 체험, 팝업스토어 초대 등)",

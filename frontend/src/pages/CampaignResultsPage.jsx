@@ -31,7 +31,6 @@ import {
   Package,
   Edit3,
   Trash2,
-  RefreshCw,
   Mail,
   Copy,
   Check,
@@ -72,15 +71,9 @@ export default function CampaignResultsPage({
   const [savingProduct, setSavingProduct] = useState(false);
   const [isSourcingDone, setIsSourcingDone] = useState(Boolean(campaign.is_sourcing_completed));
 
-  // [Phase 1 A안] 타 캠페인 재분석 모달 상태
-  const [reAnalyzeTarget, setReAnalyzeTarget] = useState(null);
-  const [targetCampaignId, setTargetCampaignId] = useState('');
-  const [reAnalyzing, setReAnalyzing] = useState(false);
-  const [reAnalyzeSuccess, setReAnalyzeSuccess] = useState(null);
-  const [reAnalyzeError, setReAnalyzeError] = useState('');
-
   // [Phase 1 A안] 1:1 맞춤형 섭외 DM 생성 모달 상태
   const [dmTarget, setDmTarget] = useState(null);
+  const [dmOfferType, setDmOfferType] = useState('FREE_SEEDING'); // 'FREE_SEEDING' | 'PAID_COLLAB'
   const [dmTone, setDmTone] = useState('FRIENDLY_PROFESSIONAL');
   const [dmAdditionalPoint, setDmAdditionalPoint] = useState('');
   const [dmLoading, setDmLoading] = useState(false);
@@ -89,38 +82,22 @@ export default function CampaignResultsPage({
   const [dmCopied, setDmCopied] = useState(false);
   const [dmError, setDmError] = useState('');
 
-  const otherCampaigns = campaigns.filter((c) => c.id !== campaign.id && !c.is_deleted);
-
-  const openReAnalyzeModal = (candidate) => {
-    setReAnalyzeTarget(candidate);
-    setReAnalyzeSuccess(null);
-    setReAnalyzeError('');
-    setTargetCampaignId(otherCampaigns.length > 0 ? String(otherCampaigns[0].id) : '');
-  };
-
-  const handleConfirmReAnalyze = async (e) => {
-    e.preventDefault();
-    if (!reAnalyzeTarget || !targetCampaignId) return;
-    setReAnalyzing(true);
-    setReAnalyzeError('');
-    try {
-      const res = await campaignsApi.reAnalyzeResult(reAnalyzeTarget.id, Number(targetCampaignId));
-      setReAnalyzeSuccess(res);
-      if (onRefreshCampaigns) onRefreshCampaigns();
-    } catch (err) {
-      setReAnalyzeError(err.response?.data?.detail || '다른 캠페인 재분석 중 오류가 발생했습니다.');
-    } finally {
-      setReAnalyzing(false);
+  const detectDefaultOfferType = (candidate) => {
+    const fee = (candidate?.recommended_fee || '').trim();
+    if (!fee || fee.includes('무상') || fee.includes('0원') || fee.includes('불가') || fee.includes('확인 필요')) {
+      return 'FREE_SEEDING';
     }
+    return 'PAID_COLLAB';
   };
 
-  const fetchOutreachDm = async (candidate, tone, additionalPoint) => {
+  const fetchOutreachDm = async (candidate, tone, offerType, additionalPoint) => {
     setDmLoading(true);
     setDmError('');
     setDmCopied(false);
     try {
       const res = await campaignsApi.generateOutreachDm(candidate.id, {
         tone,
+        offer_type: offerType,
         additional_point: additionalPoint?.trim() || null,
       });
       setDmData(res);
@@ -133,14 +110,16 @@ export default function CampaignResultsPage({
   };
 
   const openDmModal = (candidate) => {
+    const defaultOffer = detectDefaultOfferType(candidate);
     setDmTarget(candidate);
+    setDmOfferType(defaultOffer);
     setDmTone('FRIENDLY_PROFESSIONAL');
     setDmAdditionalPoint('');
     setDmData(null);
     setDmEditedText('');
     setDmCopied(false);
     setDmError('');
-    fetchOutreachDm(candidate, 'FRIENDLY_PROFESSIONAL', '');
+    fetchOutreachDm(candidate, 'FRIENDLY_PROFESSIONAL', defaultOffer, '');
   };
 
   const handleCopyDm = async () => {
@@ -704,15 +683,6 @@ export default function CampaignResultsPage({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => openReAnalyzeModal(r)}
-                                title="기존 피드 데이터를 재활용해 다른 캠페인 기준으로 즉시 재분석"
-                                className="px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 text-[10px] font-bold inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap transition"
-                              >
-                                <RefreshCw className="w-2.5 h-2.5 shrink-0" />
-                                재분석
-                              </button>
-                              <button
-                                type="button"
                                 onClick={() => openDmModal(r)}
                                 title="AI가 분석 근거와 제품 특징을 반영한 1:1 맞춤형 섭외 DM 생성"
                                 className="px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 text-[10px] font-bold inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap transition"
@@ -1044,158 +1014,6 @@ export default function CampaignResultsPage({
         </div>
       )}
 
-      {/* [Phase 1 A안] 타 캠페인 고속 재분석 모달 (모바일 반응형: w-full max-w-lg mx-4) */}
-      {reAnalyzeTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => !reAnalyzing && setReAnalyzeTarget(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg mx-4 p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                  <RefreshCw className="w-4 h-4" />
-                </span>
-                <div>
-                  <h3 className="text-base font-bold text-brand-navy">다른 캠페인에서 재분석</h3>
-                  <p className="text-[11px] text-slate-400">
-                    @{reAnalyzeTarget.instagram_id} · 기존 피드 데이터를 재활용해 즉시 판정합니다
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={reAnalyzing}
-                onClick={() => setReAnalyzeTarget(null)}
-                className="p-1 text-slate-400 hover:text-brand-navy disabled:opacity-40"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {reAnalyzeError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
-                {reAnalyzeError}
-              </div>
-            )}
-
-            {reAnalyzeSuccess ? (
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      재분석 완료!
-                    </span>
-                    <span className="text-sm font-extrabold text-brand-navy">
-                      매칭률 {reAnalyzeSuccess.result?.overall_match_percentage ?? 0}%
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-600">
-                    대상 캠페인: <strong className="text-brand-navy">{reAnalyzeSuccess.target_campaign_title}</strong>
-                  </div>
-                  {reAnalyzeSuccess.result?.one_line_verdict && (
-                    <p className="text-xs text-slate-700 bg-white/80 rounded-lg p-2.5 border border-emerald-100 leading-relaxed">
-                      {reAnalyzeSuccess.result.one_line_verdict}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setReAnalyzeTarget(null)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                  >
-                    닫기
-                  </button>
-                  {onSelectCampaign && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const dest = otherCampaigns.find((c) => c.id === reAnalyzeSuccess.target_campaign_id);
-                        setReAnalyzeTarget(null);
-                        if (dest) onSelectCampaign(dest, 'results');
-                      }}
-                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      해당 캠페인 결과 보기 <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : otherCampaigns.length === 0 ? (
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
-                  재분석할 수 있는 <strong>다른 캠페인</strong>이 아직 없습니다. 새 캠페인을 먼저 만든 뒤 다시 시도해 주세요.
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setReAnalyzeTarget(null)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                  >
-                    확인
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleConfirmReAnalyze} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                    재분석할 대상 캠페인 선택 (현재 캠페인 제외)
-                  </label>
-                  <select
-                    value={targetCampaignId}
-                    onChange={(e) => setTargetCampaignId(e.target.value)}
-                    disabled={reAnalyzing}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white text-brand-navy focus:outline-none focus:border-indigo-500"
-                  >
-                    {otherCampaigns.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title} {c.product_name ? `(${c.product_name})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[11px] text-slate-400 mt-1.5">
-                    인스타그램을 다시 크롤링하지 않고, 새 캠페인의 5대 가이드라인과 즉시 대조하여 결과를 등록합니다.
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={reAnalyzing}
-                    onClick={() => setReAnalyzeTarget(null)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    취소
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={reAnalyzing || !targetCampaignId}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    {reAnalyzing ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> 재분석 중...
-                      </>
-                    ) : (
-                      <>
-                        <RefreshCw className="w-3.5 h-3.5" /> 즉시 재분석 실행
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* [Phase 1 A안] 1:1 맞춤형 섭외 DM 생성 모달 (모바일 반응형: w-full max-w-lg mx-4) */}
       {dmTarget && (
         <div
@@ -1214,7 +1032,7 @@ export default function CampaignResultsPage({
                 <div>
                   <h3 className="text-base font-bold text-brand-navy">맞춤형 섭외 DM 자동 생성</h3>
                   <p className="text-[11px] text-slate-400">
-                    @{dmTarget.instagram_id} · AI 판정 근거(WHY) & 제품 정보 반영
+                    @{dmTarget.instagram_id} · 모바일 DM 가독성 최적화 & 협찬 조건 자동 반영
                   </p>
                 </div>
               </div>
@@ -1224,6 +1042,42 @@ export default function CampaignResultsPage({
                 className="p-1 text-slate-400 hover:text-brand-navy"
               >
                 <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* 협찬 조건 토글 (무상 시딩 시 원고료 여지 원천 차단) */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={dmLoading}
+                onClick={() => {
+                  setDmOfferType('FREE_SEEDING');
+                  fetchOutreachDm(dmTarget, dmTone, 'FREE_SEEDING', dmAdditionalPoint);
+                }}
+                className={`px-3 py-2 rounded-xl border text-xs font-bold transition text-center ${
+                  dmOfferType === 'FREE_SEEDING'
+                    ? 'bg-emerald-50 border-emerald-500 text-emerald-800 ring-1 ring-emerald-500'
+                    : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                }`}
+              >
+                🎁 무상 제품 시딩
+                <span className="block text-[10px] font-normal opacity-80 mt-0.5">원고료 언급 절대 제외</span>
+              </button>
+              <button
+                type="button"
+                disabled={dmLoading}
+                onClick={() => {
+                  setDmOfferType('PAID_COLLAB');
+                  fetchOutreachDm(dmTarget, dmTone, 'PAID_COLLAB', dmAdditionalPoint);
+                }}
+                className={`px-3 py-2 rounded-xl border text-xs font-bold transition text-center ${
+                  dmOfferType === 'PAID_COLLAB'
+                    ? 'bg-sky-50 border-brand-sky text-brand-navy ring-1 ring-brand-sky'
+                    : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                }`}
+              >
+                💰 원고료 포함 유가 협업
+                <span className="block text-[10px] font-normal opacity-80 mt-0.5">원고료 협의 문구 포함</span>
               </button>
             </div>
 
@@ -1257,7 +1111,7 @@ export default function CampaignResultsPage({
                 <button
                   type="button"
                   disabled={dmLoading}
-                  onClick={() => fetchOutreachDm(dmTarget, dmTone, dmAdditionalPoint)}
+                  onClick={() => fetchOutreachDm(dmTarget, dmTone, dmOfferType, dmAdditionalPoint)}
                   className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-emerald-500 hover:text-emerald-700 text-[11px] font-semibold text-slate-600 inline-flex items-center gap-1 transition disabled:opacity-50"
                 >
                   <Sparkles className="w-3 h-3" /> 조건 반영해 다시 생성

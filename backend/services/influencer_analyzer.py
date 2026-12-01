@@ -405,20 +405,31 @@ async def _run_track1_gemini_screening(
     """
     start_t = time.perf_counter()
 
-    # 비공개 계정은 LLM 호출 전에도 즉시 REJECT 가능하지만, 1차 스크리닝 기준 명확화
-    if profile.get("is_private"):
+    # 1) 비공개 계정 / 게시물 0개 / 수집 가능한 공개 피드(이미지·캡션) 0건은
+    #    AI 환각(가짜 적합 판정)을 원천 차단하기 위해 2차 분석으로 절대 넘기지 않음
+    is_ad_bot_source = profile.get("source") == "detected_ad_bot"
+    has_no_media = len(profile.get("image_urls") or []) == 0 and len(profile.get("captions") or []) == 0
+    posts_count = int(profile.get("posts_count") or 0)
+
+    if profile.get("is_private") or (not is_ad_bot_source and (posts_count <= 0 or has_no_media)):
         latency = round(time.perf_counter() - start_t, 3)
+        if profile.get("is_private"):
+            reason_msg = "비공개 계정으로 피드 열람이 불가하여 콘텐츠 적합도 판독에서 제외됨."
+        elif posts_count <= 0 and profile.get("source") != "fetch_unavailable":
+            reason_msg = "게시물이 0개인 계정으로 피드 콘텐츠가 없어 판독 불가 처리됨."
+        else:
+            reason_msg = "비공개 계정이거나 열람 가능한 공개 피드(사진·캡션)가 없어 판독 불가 처리됨."
         return (
             Track1ScreeningResult(
                 passed=False,
                 is_private=True,
                 is_ad_bot=False,
-                reason="비공개 계정으로 피드 이미지 및 캡션 열람이 불가하여 1차 스크리닝에서 제외됨.",
+                reason=reason_msg,
             ),
-            120,
-            40,
-            0.0001,
-            0.03,
+            0,
+            0,
+            0.0,
+            0.0,
             latency,
         )
 
@@ -706,20 +717,22 @@ async def _analyze_single_candidate(
             }
         ]
 
-        # 1차 탈락(REJECT) 시 2차 GPT-4o 호출 생략 -> 비용 극단적 절감!
+        # 1차 탈락(REJECT / DATA_INSUFFICIENT) 시 2차 GPT-4o 호출 생략 -> 환각 원천 차단 & 비용 극단적 절감!
         if not t1_res.passed:
             status_flag = "DATA_INSUFFICIENT" if t1_res.is_private else "REJECT"
-            match_pct = 5 if t1_res.is_private else 15
+            match_pct = 0 if t1_res.is_private else 15
             return {
                 "result_data": {
                     "instagram_id": profile["instagram_id"],
                     "full_name": profile["full_name"],
                     "followers_count": profile["followers_count"],
                     "posts_count": profile["posts_count"],
-                    "engagement_rate": profile["engagement_rate"],
+                    "engagement_rate": 0.0 if t1_res.is_private else profile["engagement_rate"],
                     "influencer_tier": tier,
                     "primary_format": "UNKNOWN" if t1_res.is_private else primary_format,
-                    "recommended_fee": "협찬 불가 (비공개)" if t1_res.is_private else fee,
+                    "recommended_fee": (
+                        "협찬 불가 (비공개)" if profile.get("is_private") else ("산정 불가" if t1_res.is_private else fee)
+                    ),
                     "overall_match_percentage": match_pct,
                     "fit_status": status_flag,
                     "approval_state": "PENDING",
@@ -727,7 +740,7 @@ async def _analyze_single_candidate(
                     "family_pet_exposure": "UNKNOWN",
                     "communication_authenticity": "LOW" if t1_res.is_ad_bot else "UNKNOWN",
                     "one_line_verdict": t1_res.reason[:85],
-                    "rationale_bullets": [t1_res.reason, "1차 Gemini Flash 스크리닝에서 2차 정밀 분석 제외 처리됨."],
+                    "rationale_bullets": [t1_res.reason, "열람 가능한 공개 피드가 부족하거나 1차 기준 미달로 2차 정밀 분석에서 제외됨."],
                     "media_analysis_json": json.dumps([], ensure_ascii=False),
                     "thumbnails_json": json.dumps(profile.get("image_urls", []), ensure_ascii=False),
                     "track_stage_completed": "TRACK_1_REJECTED",
@@ -898,48 +911,64 @@ async def generate_outreach_dm(
     primary_format: Optional[str] = "FEED",
     brand_name: Optional[str] = None,
     tone: str = "FRIENDLY_PROFESSIONAL",
+    offer_type: str = "FREE_SEEDING",
     additional_point: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    [Phase 1 A안] 후보 분석 결과(WHY, 톤앤매너)를 바탕으로 1:1 맞춤형 인스타그램 섭외 DM 초안 자동 생성
-    - Gemini 1.5/2.5 Flash를 1순위로 사용하여 정중하고 감성적인 한국어 메시지 즉시 생성
-    - 오류 또는 API 미설정 시에도 실무에 바로 쓸 수 있는 고품질 스마트 템플릿 반환
+    [Phase 1 A안 고도화] 후보 분석 결과(WHY, 톤앤매너)를 바탕으로 모바일 인스타 DM 가독성에 최적화된
+    1:1 맞춤형 섭외 DM 초안 자동 생성
+    - offer_type == 'FREE_SEEDING': 원고료/비용 협의 여지를 절대 남기지 않는 무상 시딩 전용 문구
+    - offer_type == 'PAID_COLLAB': 제품 제공 + 원고료 조건 협의 유가 협업 문구
+    - 모바일 인스타 DM 특성상 1줄 20~25자 내외로 호흡을 짧게 끊고 문단 사이 빈 줄(\n\n)을 강제 적용
     """
     brand = brand_name or "브랜드 마케팅팀"
     name = influencer_name or f"@{instagram_id}"
     fmt_kr = "릴스 숏폼 영상" if primary_format == "REELS" else "피드 포스팅"
     why_text = one_line_verdict or "자연스러운 데일리 감성과 진정성 있는 소통"
     bullets_text = " / ".join(rationale_bullets or [])
+    is_free_seeding = offer_type != "PAID_COLLAB"
 
     tone_instruction = {
-        "FRIENDLY_PROFESSIONAL": "정중하고 신뢰감 있으면서도 트렌디하고 세련된 어조",
-        "WARM_CASUAL": "팬처럼 친근하고 다정하며 따뜻한 칭찬이 담긴 친근한 어조",
-        "HIGH_PREMIUM": "격식 있고 고급스러우며 브랜드의 헤리티지를 강조하는 품격 있는 어조",
+        "FRIENDLY_PROFESSIONAL": "정중하고 신뢰감 있으면서도 트렌디하고 부담 없는 어조",
+        "WARM_CASUAL": "팬처럼 친근하고 다정하며 따뜻한 칭찬이 담긴 어조",
+        "HIGH_PREMIUM": "격식 있고 고급스러우며 브랜드 품격이 느껴지는 어조",
     }.get(tone, "정중하고 세련된 어조")
 
+    if is_free_seeding:
+        offer_rule = (
+            "[협찬 조건 - 무상 제품 시딩 전용 (절대 준수)]\n"
+            "- 이번 제안은 '제품 본품 무상 제공(무상 시딩)' 전용입니다.\n"
+            "- '원고료', '비용 협의', '별도 지원', '예산', '페이' 등 금전적 보상을 암시하는 단어는 단 한 글자도 절대 쓰지 마세요!\n"
+            "- 오직 본품 무상 제공 및 솔직한 사용 후기({fmt_kr}) 협업만 깔끔하게 안내하세요."
+        ).format(fmt_kr=fmt_kr)
+    else:
+        offer_rule = (
+            "[협찬 조건 - 원고료 포함 유가 협업]\n"
+            f"- 본품 제공과 함께 {fmt_kr} 콘텐츠 제작에 대한 원고료 조건을 협의할 수 있음을 정중히 안내하세요."
+        )
+
     prompt = (
-        f"당신은 트렌디한 뷰티/라이프스타일 브랜드 '{brand}'의 B2B 인플루언서 섭외 담당 마케터입니다.\n"
-        f"아래 인플루언서 정보와 캠페인 내용을 바탕으로, 상대방이 기분 좋게 제안을 수락할 수 있는 "
-        f"'1:1 맞춤형 인스타그램 협찬 섭외 DM'을 작성해 주세요.\n\n"
+        f"당신은 뷰티/라이프스타일 브랜드 '{brand}'의 현업 인플루언서 마케터입니다.\n"
+        f"인스타그램 모바일 DM으로 바로 보낼 수 있는 '1:1 맞춤형 협찬 섭외 DM'을 작성해 주세요.\n\n"
         f"[인플루언서 정보]\n"
         f"- 계정: @{instagram_id} ({name})\n"
         f"- 피드 분위기 및 선정 이유(WHY): {why_text}\n"
         f"- 세부 평가 근거: {bullets_text}\n"
         f"- 희망 콘텐츠 포맷: {fmt_kr}\n\n"
-        f"[협찬 캠페인 정보]\n"
+        f"[캠페인 정보]\n"
         f"- 캠페인명: {campaign_title}\n"
         f"- 제공 제품: {product_name}\n"
         f"- 가이드라인 요약: {campaign_appeal[:200]}\n"
-        f"- 추가 요청 사항: {additional_point or '없음'}\n"
+        f"- 추가 안내 사항: {additional_point or '없음'}\n"
         f"- 어조: {tone_instruction}\n\n"
-        f"[작성 가이드라인]\n"
-        f"1. 인플루언서의 피드 감성과 평소 톤앤매너를 구체적으로 칭찬하며 친근하게 인사하세요.\n"
-        f"2. 제품({product_name})이 인플루언서님의 이미지와 어떻게 어울리는지 섭외 이유를 진정성 있게 언급하세요.\n"
-        f"3. 본품 제공 및 원고료 협의(제품 시딩 및 별도 지원 혜택) 가능함을 정중히 안내하세요.\n"
-        f"4. 회신 부담을 줄이는 매너 있는 마무리 인사를 작성하세요.\n"
-        f"5. 모바일 인스타 DM으로 읽기 편하게 적절한 단락 구분과 이모지를 활용하세요.\n\n"
+        f"{offer_rule}\n\n"
+        f"[모바일 DM 가독성 절대 규칙]\n"
+        f"1. 모바일 인스타 DM 말풍선은 가로 폭이 매우 좁습니다. 한 줄에 20~25자 이내로 짧게 끊어 줄바꿈(\\n)하세요.\n"
+        f"2. 긴 문단(벽돌 텍스트)을 절대 만들지 말고, 1~2줄마다 빈 줄(\\n\\n)을 넉넉히 넣어 시원하게 읽히게 작성하세요.\n"
+        f"3. 인플루언서의 피드 분위기를 구체적으로 칭찬하며 자연스럽게 시작하고, 회신 부담을 줄이는 멘트로 마무리하세요.\n"
+        f"4. 전체 길이는 모바일 한 화면에 쏙 들어오도록 간결하게(약 8~12줄) 작성하세요.\n\n"
         f'반드시 다음 JSON 형식으로만 응답하세요:\n'
-        f'{{"dm_subject": "DM 한 줄 핵심 제목 (예: [브랜드명] 크리에이터 00님, 00 신제품 협찬 제안드립니다 ✨)", "dm_text": "DM 본문 전체 텍스트"}}'
+        f'{{"dm_subject": "DM 요약 제목", "dm_text": "줄바꿈(\\n)이 넉넉히 들어간 모바일 DM 본문"}}'
     )
 
     gemini_key = (os.getenv("GEMINI_API_Key") or os.getenv("GEMINI_API_KEY") or "").strip()
@@ -959,7 +988,7 @@ async def generate_outreach_dm(
             parsed = json.loads((resp.text or "").strip())
             if parsed.get("dm_text"):
                 return {
-                    "dm_subject": parsed.get("dm_subject", f"[{brand}] @{instagram_id} 크리에이터님, 협찬 제안드립니다."),
+                    "dm_subject": parsed.get("dm_subject", f"[{brand}] @{instagram_id}님, {product_name} 협찬 제안 ✨"),
                     "dm_text": parsed["dm_text"],
                     "model_used": "gemini-2.5-flash",
                 }
@@ -979,28 +1008,47 @@ async def generate_outreach_dm(
             parsed = json.loads(o_resp.choices[0].message.content)
             if parsed.get("dm_text"):
                 return {
-                    "dm_subject": parsed.get("dm_subject", f"[{brand}] @{instagram_id} 크리에이터님, 협찬 제안드립니다."),
+                    "dm_subject": parsed.get("dm_subject", f"[{brand}] @{instagram_id}님, {product_name} 협찬 제안 ✨"),
                     "dm_text": parsed["dm_text"],
                     "model_used": "gpt-4o-mini",
                 }
         except Exception:
             pass
 
-    # 스마트 템플릿 폴백
-    dm_subject = f"[{brand}] @{instagram_id} 크리에이터님, '{product_name}' 협찬 제안드립니다 ✨"
+    # 모바일 DM 가독성 최적화 스마트 템플릿 폴백 (무상 시딩 / 유가 협업 엄격 분리)
+    dm_subject = (
+        f"[{brand}] @{instagram_id}님, '{product_name}' 제품 시딩 제안드립니다 ✨"
+        if is_free_seeding
+        else f"[{brand}] @{instagram_id}님, '{product_name}' 유가 협업 제안드립니다 ✨"
+    )
+    extra_block = f"\n\n📌 {additional_point}" if additional_point else ""
+
+    if is_free_seeding:
+        offer_block = (
+            f"이번에 출시된 [{product_name}] 본품을\n"
+            f"무상으로 먼저 체험해 보실 수 있도록\n"
+            f"제품 시딩({fmt_kr})을 제안드리고 싶어요!"
+        )
+    else:
+        offer_block = (
+            f"이번에 선보이는 [{product_name}] 본품 제공과 함께\n"
+            f"{fmt_kr} 유가 협업(원고료 별도 협의)을\n"
+            f"정중히 제안드리고자 합니다!"
+        )
+
     dm_text = (
-        f"안녕하세요, @{instagram_id} 크리에이터님! ✨\n"
+        f"안녕하세요, @{instagram_id}님! ✨\n"
         f"{brand} 마케팅 담당자입니다.\n\n"
-        f"평소 피드 올려주시는 콘텐츠들을 너무 인상 깊게 보아왔습니다. "
-        f"특히 {why_text} 특유의 맑고 세련된 무드가 저희 브랜드의 결 및 이번 신제품 콘셉트와 "
-        f"정말 잘 어울린다고 생각되어 설레는 마음으로 DM 드리게 되었습니다.\n\n"
-        f"이번에 저희 브랜드에서 새로 선보이는 [{product_name}] 제품을 가장 먼저 경험해 보실 수 있도록 "
-        f"정품 협찬 및 {fmt_kr} 콘텐츠 협업을 제안드리고자 합니다. "
-        f"(진행 시 본품 제공과 함께 원고료/협찬 혜택은 편하게 협의 가능합니다.)\n\n"
-        f"{f'추가 안내: {additional_point}' if additional_point else '자세한 가이드라인과 혜택은 회신 주시면 바로 전달드리겠습니다.'}\n\n"
-        f"긍정적으로 검토해 주시고 회신 주신다면 상세한 일정과 진행 사항을 친절히 안내해 드리겠습니다. "
-        f"오늘도 편안하고 따뜻한 하루 보내세요! 감사합니다. 🌿\n\n"
-        f"- {brand} 마케팅팀 드림"
+        f"평소 올려주시는 피드와 분위기가\n"
+        f"너무 예뻐서 인상 깊게 보고 있었어요 😊\n\n"
+        f"특히 저희 이번 제품 무드와\n"
+        f"정말 잘 어울리실 것 같아\n"
+        f"반가운 마음으로 연락드립니다.\n\n"
+        f"{offer_block}"
+        f"{extra_block}\n\n"
+        f"관심 있으시면 편하게 회신 주세요!\n"
+        f"자세한 안내 바로 전달드리겠습니다 🌿\n\n"
+        f"오늘도 좋은 하루 보내세요!"
     )
     return {
         "dm_subject": dm_subject,
