@@ -57,9 +57,14 @@ export const campaignsApi = {
     const formData = new FormData();
     formData.append('file', file);
     return apiClient
-      .post(`/api/campaigns/${campaignId}/upload`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      })
+      .post(`/api/campaigns/${campaignId}/upload-file`, formData)
+      .then((r) => r.data);
+  },
+  uploadCandidateFile: (campaignId, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiClient
+      .post(`/api/campaigns/${campaignId}/upload-file`, formData)
       .then((r) => r.data);
   },
   getResults: (campaignId) => apiClient.get(`/api/campaigns/${campaignId}/results`).then((r) => r.data),
@@ -69,6 +74,17 @@ export const campaignsApi = {
     apiClient.patch(`/api/results/${resultId}/decision`, { decision }).then((r) => r.data),
   deleteResult: (resultId) =>
     apiClient.delete(`/api/results/${resultId}`).then((r) => r.data),
+  reAnalyzeResult: (resultId, targetCampaignId) =>
+    apiClient
+      .post(`/api/results/${resultId}/re-analyze`, { target_campaign_id: Number(targetCampaignId) })
+      .then((r) => r.data),
+  generateOutreachDm: (resultId, payload = {}) =>
+    apiClient
+      .post(`/api/results/${resultId}/generate-dm`, {
+        tone: payload.tone || 'FRIENDLY_PROFESSIONAL',
+        additional_point: payload.additional_point || null,
+      })
+      .then((r) => r.data),
   exportExcel: async (campaignId) => {
     const res = await apiClient.get(`/api/campaigns/${campaignId}/export`, { responseType: 'blob' });
     const url = window.URL.createObjectURL(new Blob([res.data]));

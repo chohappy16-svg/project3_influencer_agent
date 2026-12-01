@@ -237,6 +237,7 @@ export default function App() {
       {view === 'results' && activeCampaign && (
         <CampaignResultsPage
           campaign={activeCampaign}
+          campaigns={campaigns}
           results={campaignResults}
           costSummary={lastCostSummary}
           loading={loadingResults}
@@ -245,6 +246,8 @@ export default function App() {
           onUploadMore={() => setView('upload')}
           onDecisionUpdated={handleDecisionUpdated}
           onResultsDeleted={handleResultsDeleted}
+          onRefreshCampaigns={fetchCampaigns}
+          onSelectCampaign={handleSelectCampaign}
           onCompareSelected={(ids) => {
             setCompareIds(ids);
             setView('compare');
