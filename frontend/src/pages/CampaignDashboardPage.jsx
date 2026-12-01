@@ -256,8 +256,8 @@ export default function CampaignDashboardPage({
         </button>
       </div>
 
-      {/* 4 KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 3 KPI Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
           <div className="text-xs font-semibold text-slate-500">전체 캠페인</div>
           <div className="flex items-baseline gap-2.5 mt-3">
@@ -277,13 +277,6 @@ export default function CampaignDashboardPage({
           <div className="flex items-baseline gap-2.5 mt-3">
             <span className="text-3xl font-extrabold text-brand-orange">{waitingUpload}</span>
             <span className="text-xs text-slate-400">후보 등록 필요</span>
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
-          <div className="text-xs font-semibold text-slate-500">누적 분석 후보</div>
-          <div className="flex items-baseline gap-2.5 mt-3">
-            <span className="text-3xl font-extrabold text-brand-mint">{totalCandidates}</span>
-            <span className="text-xs text-slate-400">명 분석 완료</span>
           </div>
         </div>
       </div>

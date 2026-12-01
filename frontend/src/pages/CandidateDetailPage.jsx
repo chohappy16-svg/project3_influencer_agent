@@ -27,9 +27,11 @@ import {
   CheckSquare,
   Square,
   ArrowRight,
+  Mail,
 } from 'lucide-react';
 import { FitStatusBadge, ApprovalStateBadge } from '../components/StatusBadge';
 import { InfoTooltip } from '../components/InfoTooltip';
+import OutreachDmModal from '../components/OutreachDmModal';
 import { campaignsApi } from '../api/client';
 
 const SKIN_MAP = {
@@ -97,6 +99,7 @@ export default function CandidateDetailPage({
   const [toast, setToast] = useState('');
   const [showComparePicker, setShowComparePicker] = useState(false);
   const [pickerIds, setPickerIds] = useState([]);
+  const [showDmModal, setShowDmModal] = useState(false);
 
   const handleOpenCompare = () => {
     const otherIds = compareIds.filter((id) => id !== detail.id);
@@ -212,7 +215,14 @@ export default function CandidateDetailPage({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowDmModal(true)}
+              className="px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 text-xs font-bold text-emerald-700 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+            >
+              <Mail className="w-3.5 h-3.5" /> DM 보내기
+            </button>
             <button
               type="button"
               onClick={handleOpenCompare}
@@ -505,6 +515,11 @@ export default function CandidateDetailPage({
           </div>
         </div>
       )}
+      {/* [Phase 1 A안] 1:1 맞춤형 섭외 DM 보내기 모달 */}
+      <OutreachDmModal
+        candidate={showDmModal ? detail : null}
+        onClose={() => setShowDmModal(false)}
+      />
     </div>
   );
 }
