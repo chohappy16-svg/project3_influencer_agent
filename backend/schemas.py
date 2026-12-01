@@ -349,3 +349,54 @@ class RefreshStatusResponse(BaseModel):
     checked_count: int
     updated_to_unavailable_count: int
     results: List[InfluencerResultItem]
+
+
+# ==============================================================================
+# 6. Phase 2 Step 2: LangGraph 기반 인플루언서 자동 발굴 루프 스키마
+# ==============================================================================
+class DiscoveryRequest(BaseModel):
+    seed_keyword: str = Field(..., min_length=1, max_length=120, examples=["저자극 시카 수분 앰플"])
+    target_count: int = Field(default=5, ge=1, le=15, description="목표 발굴 인원 (1~15명)")
+    follower_tier: Literal["ALL", "NANO", "MICRO", "MID_PLUS"] = Field(
+        default="ALL",
+        description="희망 팔로워 구간 (ALL: 전체 | NANO: ~1만 | MICRO: 1만~5만 | MID_PLUS: 5만+)",
+    )
+    max_iterations: int = Field(default=3, ge=1, le=4, description="최대 조건부 재탐색 라운드 (기본 3회)")
+
+
+class DiscoveredCandidateItem(BaseModel):
+    instagram_id: str
+    full_name: Optional[str] = None
+    followers_count: int = 0
+    posts_count: int = 0
+    engagement_rate: float = 0.0
+    primary_format: str = "FEED"
+    thumbnail_url: Optional[str] = None
+    bio: Optional[str] = None
+    source_snippet: Optional[str] = None
+    discovered_round: int = 1
+
+
+class DiscoveryStepLog(BaseModel):
+    round: int
+    queries: List[str] = Field(default_factory=list)
+    raw_found: int = 0
+    verified_added: int = 0
+    total_verified: int = 0
+    note: str
+
+
+class DiscoveryResponse(BaseModel):
+    message: str
+    campaign_id: int
+    seed_keyword: str
+    target_count: int
+    follower_tier: str
+    rounds_executed: int
+    discovered_count: int
+    candidates: List[DiscoveredCandidateItem]
+    step_logs: List[DiscoveryStepLog]
+
+
+class DiscoveryAnalyzeRequest(BaseModel):
+    instagram_ids: List[str] = Field(..., min_length=1, max_length=50, description="정밀 분석할 발굴 인스타 ID 목록")
