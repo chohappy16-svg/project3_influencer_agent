@@ -24,6 +24,7 @@ export default function App() {
   const [campaignResults, setCampaignResults] = useState([]);
   const [loadingResults, setLoadingResults] = useState(false);
   const [lastCostSummary, setLastCostSummary] = useState(null);
+  const [lastUploadSummary, setLastUploadSummary] = useState(null);
 
   const [activeCandidate, setActiveCandidate] = useState(null);
   const [compareIds, setCompareIds] = useState([]);
@@ -80,6 +81,7 @@ export default function App() {
   const handleSelectCampaign = async (campaign, targetView = 'results') => {
     setActiveCampaign(campaign);
     setLastCostSummary(null);
+    setLastUploadSummary(null);
     setCompareIds([]);
     if (targetView === 'upload') {
       setView('upload');
@@ -107,6 +109,17 @@ export default function App() {
     setView('results');
     setLoadingResults(true);
     setLastCostSummary(uploadRes?.cost_summary || null);
+    setLastUploadSummary(
+      uploadRes
+        ? {
+            message: uploadRes.message,
+            requested_count: uploadRes.requested_count ?? uploadRes.total_uploaded ?? 0,
+            duplicate_skipped_count: uploadRes.duplicate_skipped_count ?? 0,
+            newly_analyzed_count: uploadRes.newly_analyzed_count ?? uploadRes.total_uploaded ?? 0,
+            cumulative_total_count: uploadRes.cumulative_total_count ?? 0,
+          }
+        : null
+    );
     const targetCampaignId = uploadRes?.campaign_id || activeCampaign?.id;
     try {
       if (targetCampaignId) {
@@ -240,6 +253,9 @@ export default function App() {
           campaigns={campaigns}
           results={campaignResults}
           costSummary={lastCostSummary}
+          uploadSummary={lastUploadSummary}
+          onDismissUploadSummary={() => setLastUploadSummary(null)}
+          onResultsReplaced={(newRows) => setCampaignResults(newRows)}
           loading={loadingResults}
           compareIds={compareIds}
           onChangeCompareIds={setCompareIds}

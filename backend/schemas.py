@@ -231,6 +231,10 @@ class BatchUploadResponse(BaseModel):
     campaign_id: int
     campaign_title: str
     total_uploaded: int
+    requested_count: int = 0
+    duplicate_skipped_count: int = 0
+    newly_analyzed_count: int = 0
+    cumulative_total_count: int = 0
     cost_summary: TokenUsageSummary
     results: List[InfluencerResultItem]
 
@@ -325,3 +329,23 @@ class GenerateDmResponse(BaseModel):
     dm_text: str
     model_used: str
     created_at: str
+
+
+class ProductUrlParseRequest(BaseModel):
+    url: str = Field(..., description="제품 판매 페이지 링크 URL", examples=["https://brand.com/products/cica-ampoule"])
+
+
+class ProductUrlParseResponse(BaseModel):
+    product_url: str
+    product_name: Optional[str] = None
+    suggested_title: Optional[str] = None
+    product_image_url: Optional[str] = None
+    message: str
+
+
+class RefreshStatusResponse(BaseModel):
+    message: str
+    campaign_id: int
+    checked_count: int
+    updated_to_unavailable_count: int
+    results: List[InfluencerResultItem]

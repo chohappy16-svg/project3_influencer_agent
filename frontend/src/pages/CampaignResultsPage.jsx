@@ -35,6 +35,7 @@ import {
   Copy,
   Check,
   Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import { FitStatusBadge, ApprovalStateBadge } from '../components/StatusBadge';
 import { InfoTooltip } from '../components/InfoTooltip';
@@ -45,6 +46,9 @@ export default function CampaignResultsPage({
   campaigns = [],
   results,
   costSummary,
+  uploadSummary = null,
+  onDismissUploadSummary,
+  onResultsReplaced,
   loading,
   compareIds = [],
   onChangeCompareIds,
@@ -70,6 +74,25 @@ export default function CampaignResultsPage({
   const [editingProduct, setEditingProduct] = useState(null);
   const [savingProduct, setSavingProduct] = useState(false);
   const [isSourcingDone, setIsSourcingDone] = useState(Boolean(campaign.is_sourcing_completed));
+  const [refreshingStatus, setRefreshingStatus] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState('');
+
+  const handleRefreshStatus = async () => {
+    if (refreshingStatus || results.length === 0) return;
+    setRefreshingStatus(true);
+    setRefreshNotice('');
+    try {
+      const res = await campaignsApi.refreshStatus(campaign.id);
+      if (res?.results && onResultsReplaced) {
+        onResultsReplaced(res.results);
+      }
+      setRefreshNotice(res?.message || '계정 상태 점검이 완료되었습니다.');
+    } catch (err) {
+      setRefreshNotice(err.response?.data?.detail || '상태 점검 중 오류가 발생했습니다.');
+    } finally {
+      setRefreshingStatus(false);
+    }
+  };
 
   // [Phase 1 A안] 1:1 맞춤형 섭외 DM 생성 모달 상태
   const [dmTarget, setDmTarget] = useState(null);
@@ -417,6 +440,16 @@ export default function CampaignResultsPage({
             )}
           </button>
           <button
+            type="button"
+            disabled={refreshingStatus || results.length === 0}
+            onClick={handleRefreshStatus}
+            title="LLM 비용 0원으로 현재 후보들의 비공개 전환 및 게시물 유무만 빠르게 재확인합니다"
+            className="px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 flex items-center gap-1.5 transition disabled:opacity-40"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingStatus ? 'animate-spin' : ''}`} />
+            {refreshingStatus ? '점검 중...' : '비공개·상태 점검 (무료)'}
+          </button>
+          <button
             onClick={onUploadMore}
             className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-brand-navy hover:bg-slate-50 flex items-center gap-1.5"
           >
@@ -431,6 +464,59 @@ export default function CampaignResultsPage({
           </button>
         </div>
       </div>
+
+      {/* 업로드 분석 결과 요약 배너 (중복 O건 제외, 총 OO건) */}
+      {uploadSummary && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3 text-xs text-emerald-900">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>
+              <strong>업로드 분석 완료:</strong>{' '}
+              {uploadSummary.duplicate_skipped_count > 0 ? (
+                <>
+                  총 <strong>{uploadSummary.requested_count}건</strong> 중{' '}
+                  <strong className="text-amber-700">중복 {uploadSummary.duplicate_skipped_count}건 제외</strong> ➔{' '}
+                  신규 <strong>{uploadSummary.newly_analyzed_count}건</strong> 분석 완료
+                  {uploadSummary.cumulative_total_count > 0 && ` (캠페인 누적 ${uploadSummary.cumulative_total_count}명)`}
+                </>
+              ) : (
+                <>
+                  총 <strong>{uploadSummary.newly_analyzed_count}건</strong> 분석 완료
+                  {uploadSummary.cumulative_total_count > 0 && ` (캠페인 누적 ${uploadSummary.cumulative_total_count}명)`}
+                </>
+              )}
+            </span>
+          </div>
+          {onDismissUploadSummary && (
+            <button
+              type="button"
+              onClick={onDismissUploadSummary}
+              className="p-1 text-emerald-600 hover:text-emerald-900 shrink-0"
+              title="닫기"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 무료 계정 상태 점검 결과 알림 배너 */}
+      {refreshNotice && (
+        <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-3 text-xs text-indigo-900">
+          <div className="flex items-center gap-2">
+            <RefreshCw className="w-4 h-4 text-indigo-600 shrink-0" />
+            <span>{refreshNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRefreshNotice('')}
+            className="p-1 text-indigo-500 hover:text-indigo-900 shrink-0"
+            title="닫기"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Target Product Context Bar */}
       <div className="bg-white rounded-2xl border border-slate-200/80 px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">

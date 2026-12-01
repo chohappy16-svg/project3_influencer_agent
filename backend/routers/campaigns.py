@@ -34,6 +34,7 @@ import schemas
 from auth_utils import get_current_user
 from database import get_db
 from services.influencer_analyzer import (
+    check_live_account_status_batch,
     generate_outreach_dm,
     reanalyze_single_candidate,
     run_batch_analysis,
@@ -513,12 +514,21 @@ async def upload_and_analyze_candidates(
     rounded_cost = round(total_cost_krw, 2)
     saving_pct = round(max(0.0, (1 - (rounded_cost / est_gpt4o_only)) * 100), 1) if est_gpt4o_only > 0 else 0.0
 
-    skip_note = f" (기존 캠페인 중복 {skipped_existing}명 자동 제외)" if skipped_existing > 0 else ""
+    requested_cnt = len(unique_new_ids) + skipped_existing
+    summary_msg = (
+        f"총 {requested_cnt}건 중 중복 {skipped_existing}건 제외 ➔ 신규 {len(saved_items)}건 분석 완료 (캠페인 누적 {campaign.total_candidates}명)"
+        if skipped_existing > 0
+        else f"총 {len(saved_items)}건 분석 완료 (캠페인 누적 {campaign.total_candidates}명)"
+    )
     return schemas.BatchUploadResponse(
-        message=f"총 {len(saved_items)}명의 후보자 투트랙 AI 분석 및 DB 적재가 완료되었습니다.{skip_note}",
+        message=summary_msg,
         campaign_id=campaign.id,
         campaign_title=campaign.title,
         total_uploaded=len(saved_items),
+        requested_count=requested_cnt,
+        duplicate_skipped_count=skipped_existing,
+        newly_analyzed_count=len(saved_items),
+        cumulative_total_count=campaign.total_candidates or len(saved_items),
         cost_summary=schemas.TokenUsageSummary(
             track1_gemini_calls=track1_calls,
             track1_rejected_count=track1_rejected,
@@ -530,6 +540,206 @@ async def upload_and_analyze_candidates(
             cost_saving_percentage=saving_pct,
         ),
         results=saved_items,
+    )
+
+
+@router.post("/parse-product-url", response_model=schemas.ProductUrlParseResponse)
+async def parse_product_url_metadata(
+    req: schemas.ProductUrlParseRequest,
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    [비용 0원 자동 채우기] 제품 판매 페이지 URL에서 OpenGraph 제목(og:title)과 썸네일(og:image)을 추출하여
+    제공 제품명과 캠페인명을 LLM 비용 없이 0.5초 만에 자동 제안합니다.
+    """
+    target = (req.url or "").strip()
+    if not target:
+        raise HTTPException(status_code=400, detail="제품 링크 URL을 입력해 주세요.")
+    if not target.startswith(("http://", "https://")):
+        target = "https://" + target
+
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        ),
+        "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8",
+    }
+    product_name: Optional[str] = None
+    product_image_url: Optional[str] = None
+
+    try:
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+            resp = await client.get(target, headers=headers)
+            if resp.status_code < 400:
+                soup = BeautifulSoup(resp.text, "html.parser")
+                # 제목 추출 (og:title 우선 -> <title>)
+                title_tag = (
+                    soup.find("meta", attrs={"property": "og:title"})
+                    or soup.find("meta", attrs={"name": "og:title"})
+                    or soup.find("meta", attrs={"name": "twitter:title"})
+                )
+                raw_title = (title_tag.get("content") or "").strip() if title_tag else ""
+                if not raw_title and soup.title and soup.title.string:
+                    raw_title = soup.title.string.strip()
+
+                if raw_title:
+                    # 쇼핑몰 접미사 노이즈 제거 (예: "제품명 | 올리브영", "제품명 - 네이버 스마트스토어")
+                    cleaned = re.split(r"\s*[\|\-–—:]\s*(?=[^\|\-–—:]{1,25}$)", raw_title)[0].strip()
+                    product_name = (cleaned or raw_title)[:100]
+
+                # 이미지 추출
+                for attrs in (
+                    {"property": "og:image"},
+                    {"name": "og:image"},
+                    {"name": "twitter:image"},
+                    {"property": "twitter:image"},
+                ):
+                    img_tag = soup.find("meta", attrs=attrs)
+                    if img_tag and img_tag.get("content"):
+                        product_image_url = urljoin(str(resp.url), img_tag["content"].strip())
+                        break
+    except Exception:
+        pass
+
+    month_label = f"{datetime.now().month}월"
+    suggested_title = f"{month_label} {product_name} 체험단" if product_name else None
+
+    return schemas.ProductUrlParseResponse(
+        product_url=target,
+        product_name=product_name,
+        suggested_title=suggested_title,
+        product_image_url=product_image_url,
+        message=(
+            "제품 정보를 자동으로 불러왔습니다."
+            if product_name
+            else "페이지에서 제품명을 자동 추출하지 못했습니다. 제품명을 직접 입력해 주세요."
+        ),
+    )
+
+
+@router.post("/{campaign_id}/refresh-status", response_model=schemas.RefreshStatusResponse)
+async def refresh_campaign_account_status(
+    campaign_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    [비용 0원 비공개·피드 상태 일괄 점검]
+    LLM을 전혀 호출하지 않고, 캠페인 내 기존 인플루언서들의 현재 공개/비공개 여부와 게시물 수만 실시간 재확인합니다.
+    - 비공개 전환 또는 열람 가능한 피드 0건으로 확인된 기존 기록은 즉시 DATA_INSUFFICIENT(판독 불가)로 정리합니다.
+    """
+    campaign = (
+        db.query(models.Campaign)
+        .filter(models.Campaign.id == campaign_id, models.Campaign.user_id == current_user.id)
+        .first()
+    )
+    if not campaign:
+        raise HTTPException(status_code=404, detail="해당 캠페인을 찾을 수 없거나 접근 권한이 없습니다.")
+
+    rows = (
+        db.query(models.InfluencerResult)
+        .filter(models.InfluencerResult.campaign_id == campaign.id)
+        .all()
+    )
+    if not rows:
+        return schemas.RefreshStatusResponse(
+            message="점검할 후보가 없습니다.",
+            campaign_id=campaign.id,
+            checked_count=0,
+            updated_to_unavailable_count=0,
+            results=[],
+        )
+
+    ig_ids = [r.instagram_id for r in rows]
+    live_map = await check_live_account_status_batch(ig_ids)
+
+    updated_unavail = 0
+    for r in rows:
+        key = r.instagram_id.strip().lstrip("@").lower()
+        prof = live_map.get(key)
+        if not prof:
+            continue
+
+        is_priv = bool(prof.get("is_private"))
+        posts_cnt = int(prof.get("posts_count") or 0)
+        has_no_media = len(prof.get("image_urls") or []) == 0 and len(prof.get("captions") or []) == 0
+        is_ad_bot_src = prof.get("source") == "detected_ad_bot"
+
+        if is_priv or (not is_ad_bot_src and (posts_cnt <= 0 or has_no_media)):
+            if r.fit_status != "DATA_INSUFFICIENT":
+                updated_unavail += 1
+            r.fit_status = "DATA_INSUFFICIENT"
+            r.overall_match_percentage = 0
+            r.primary_format = "UNKNOWN"
+            r.engagement_rate = 0.0
+            r.recommended_fee = "협찬 불가 (비공개)" if is_priv else "산정 불가"
+            r.one_line_verdict = (
+                "비공개 계정으로 확인되어 콘텐츠 판독 불가 처리됨."
+                if is_priv
+                else "게시물이 없거나 열람 가능한 공개 피드가 없어 판독 불가 처리됨."
+            )
+            r.rationale_json = json.dumps([r.one_line_verdict], ensure_ascii=False)
+        else:
+            if prof.get("followers_count", 0) > 0:
+                r.followers_count = int(prof["followers_count"])
+            if posts_cnt > 0:
+                r.posts_count = posts_cnt
+
+    db.commit()
+
+    # 최신 결과 재정렬 반환
+    refreshed_rows = (
+        db.query(models.InfluencerResult)
+        .filter(models.InfluencerResult.campaign_id == campaign.id)
+        .order_by(models.InfluencerResult.overall_match_percentage.desc())
+        .all()
+    )
+    items: List[schemas.InfluencerResultItem] = []
+    for r in refreshed_rows:
+        try:
+            bullets = json.loads(r.rationale_json) if r.rationale_json else []
+        except Exception:
+            bullets = []
+        try:
+            thumbs = json.loads(r.thumbnails_json) if r.thumbnails_json else []
+        except Exception:
+            thumbs = []
+        items.append(
+            schemas.InfluencerResultItem(
+                id=r.id,
+                campaign_id=r.campaign_id,
+                instagram_id=r.instagram_id,
+                full_name=r.full_name,
+                followers_count=r.followers_count,
+                posts_count=r.posts_count,
+                engagement_rate=r.engagement_rate,
+                influencer_tier=r.influencer_tier,
+                primary_format=r.primary_format,
+                recommended_fee=r.recommended_fee,
+                overall_match_percentage=r.overall_match_percentage,
+                fit_status=r.fit_status,
+                approval_state=r.approval_state,
+                skin_type=r.skin_type,
+                family_pet_exposure=r.family_pet_exposure,
+                communication_authenticity=r.communication_authenticity,
+                one_line_verdict=r.one_line_verdict,
+                rationale_bullets=bullets,
+                thumbnails=thumbs,
+            )
+        )
+
+    msg = (
+        f"상태 점검 완료 (총 {len(rows)}명 확인 · 비공개/피드없음 {updated_unavail}건 판독 불가로 정리됨)"
+        if updated_unavail > 0
+        else f"상태 점검 완료 (총 {len(rows)}명 확인 · 새로 비공개 전환된 계정 없음)"
+    )
+    return schemas.RefreshStatusResponse(
+        message=msg,
+        campaign_id=campaign.id,
+        checked_count=len(rows),
+        updated_to_unavailable_count=updated_unavail,
+        results=items,
     )
 
 
@@ -965,6 +1175,7 @@ async def generate_dm_for_influencer(
         tone=req.tone or "FRIENDLY_PROFESSIONAL",
         offer_type=effective_offer_type,
         additional_point=req.additional_point,
+        product_url=campaign.product_url,
     )
 
     return schemas.GenerateDmResponse(

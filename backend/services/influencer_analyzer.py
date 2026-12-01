@@ -900,6 +900,25 @@ async def reanalyze_single_candidate(
     }
 
 
+async def check_live_account_status_batch(
+    instagram_ids: List[str],
+    max_concurrency: int = 6,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    [비용 0원 경량 상태 점검] LLM을 전혀 호출하지 않고 인스타그램 공개 프로필 메타데이터만 병렬 조회하여
+    비공개 전환 여부, 게시물 0건 여부, 팔로워 수 변화를 0.5~2초 내에 판별합니다.
+    """
+    semaphore = asyncio.Semaphore(max_concurrency)
+
+    async def _check_one(ig_id: str) -> Tuple[str, Dict[str, Any]]:
+        async with semaphore:
+            prof = await asyncio.to_thread(_fetch_live_instagram_sync, ig_id)
+            return ig_id.strip().lstrip("@").lower(), prof
+
+    pairs = await asyncio.gather(*[_check_one(i) for i in instagram_ids])
+    return dict(pairs)
+
+
 async def generate_outreach_dm(
     instagram_id: str,
     influencer_name: Optional[str],
@@ -913,6 +932,7 @@ async def generate_outreach_dm(
     tone: str = "FRIENDLY_PROFESSIONAL",
     offer_type: str = "FREE_SEEDING",
     additional_point: Optional[str] = None,
+    product_url: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     [Phase 1 A안 고도화] 후보 분석 결과(WHY, 톤앤매너)를 바탕으로 모바일 인스타 DM 가독성에 최적화된
@@ -971,6 +991,14 @@ async def generate_outreach_dm(
         f'{{"dm_subject": "DM 요약 제목", "dm_text": "줄바꿈(\\n)이 넉넉히 들어간 모바일 DM 본문"}}'
     )
 
+    clean_product_url = (product_url or "").strip()
+
+    def _attach_product_url(text: str) -> str:
+        t = (text or "").strip()
+        if clean_product_url and clean_product_url not in t:
+            return f"{t}\n\n🔗 제품 자세히 보기\n{clean_product_url}"
+        return t
+
     gemini_key = (os.getenv("GEMINI_API_Key") or os.getenv("GEMINI_API_KEY") or "").strip()
     if gemini_key:
         try:
@@ -989,7 +1017,7 @@ async def generate_outreach_dm(
             if parsed.get("dm_text"):
                 return {
                     "dm_subject": parsed.get("dm_subject", f"[{brand}] @{instagram_id}님, {product_name} 협찬 제안 ✨"),
-                    "dm_text": parsed["dm_text"],
+                    "dm_text": _attach_product_url(parsed["dm_text"]),
                     "model_used": "gemini-2.5-flash",
                 }
         except Exception:
@@ -1009,7 +1037,7 @@ async def generate_outreach_dm(
             if parsed.get("dm_text"):
                 return {
                     "dm_subject": parsed.get("dm_subject", f"[{brand}] @{instagram_id}님, {product_name} 협찬 제안 ✨"),
-                    "dm_text": parsed["dm_text"],
+                    "dm_text": _attach_product_url(parsed["dm_text"]),
                     "model_used": "gpt-4o-mini",
                 }
         except Exception:
@@ -1052,6 +1080,6 @@ async def generate_outreach_dm(
     )
     return {
         "dm_subject": dm_subject,
-        "dm_text": dm_text,
+        "dm_text": _attach_product_url(dm_text),
         "model_used": "smart-template-engine",
     }

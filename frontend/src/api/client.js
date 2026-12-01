@@ -78,6 +78,10 @@ export const campaignsApi = {
     apiClient
       .post(`/api/results/${resultId}/re-analyze`, { target_campaign_id: Number(targetCampaignId) })
       .then((r) => r.data),
+  parseProductUrl: (url) =>
+    apiClient.post('/api/campaigns/parse-product-url', { url }).then((r) => r.data),
+  refreshStatus: (campaignId) =>
+    apiClient.post(`/api/campaigns/${campaignId}/refresh-status`).then((r) => r.data),
   generateOutreachDm: (resultId, payload = {}) =>
     apiClient
       .post(`/api/results/${resultId}/generate-dm`, {

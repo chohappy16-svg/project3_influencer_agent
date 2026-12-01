@@ -12,7 +12,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Check, ArrowRight, Loader2, AlertCircle, Copy, ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react';
+import { Check, ArrowRight, Loader2, AlertCircle, Copy, Link2, Sparkles } from 'lucide-react';
 import { campaignsApi } from '../api/client';
 
 function formatDateInput(dateObj) {
@@ -81,7 +81,32 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [parsingUrl, setParsingUrl] = useState(false);
+  const [urlNotice, setUrlNotice] = useState('');
+  const [productImageUrl, setProductImageUrl] = useState(template?.product_image_url || '');
+
+  const handleAutoFillFromUrl = async (rawUrl) => {
+    const targetUrl = (rawUrl ?? productUrl).trim();
+    if (!targetUrl) return;
+    setParsingUrl(true);
+    setUrlNotice('');
+    try {
+      const res = await campaignsApi.parseProductUrl(targetUrl);
+      if (res.product_url) setProductUrl(res.product_url);
+      if (res.product_name) setProductName(res.product_name);
+      if (res.suggested_title && !title.trim()) {
+        setTitle(res.suggested_title);
+      } else if (res.suggested_title) {
+        setTitle(res.suggested_title);
+      }
+      if (res.product_image_url) setProductImageUrl(res.product_image_url);
+      setUrlNotice(res.message || '제품 정보를 자동으로 불러왔습니다.');
+    } catch {
+      setUrlNotice('페이지에서 정보를 자동으로 읽지 못했습니다. 제품명을 직접 입력해 주세요.');
+    } finally {
+      setParsingUrl(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -101,6 +126,7 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
         title,
         product_name: productName,
         product_url: productUrl.trim() || null,
+        product_image_url: productImageUrl.trim() || null,
         preferred_format: preferredFormat,
         status: 'READY',
         start_date: startDate,
@@ -163,27 +189,120 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
           <div>
             <h2 className="text-base font-bold text-brand-navy mb-4">캠페인 기본 정보</h2>
             <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">캠페인명 *</label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="예: 11월 저자극 시카 수분 앰플 캠페인"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
-                />
+              {/* 1번: 제품 링크 URL 붙여넣기 -> 제품명·캠페인명·썸네일 자동 채우기 (비용 0원) */}
+              <div className="p-4 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-brand-navy flex items-center gap-1.5">
+                    <Link2 className="w-3.5 h-3.5 text-brand-sky" />
+                    제품 링크 URL (붙여넣으면 제품명·캠페인명 자동 입력 ✨)
+                  </label>
+                  <span className="text-[10px] font-semibold text-sky-700 bg-white px-2 py-0.5 rounded-md border border-sky-200">
+                    DM 하단에도 자동 첨부
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={productUrl}
+                    onChange={(e) => setProductUrl(e.target.value)}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData('text');
+                      if (pasted && /^https?:\/\//i.test(pasted.trim())) {
+                        setTimeout(() => handleAutoFillFromUrl(pasted.trim()), 80);
+                      }
+                    }}
+                    placeholder="https://brand.com/products/cica-ampoule (링크 붙여넣기)"
+                    className="flex-1 px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
+                  />
+                  <button
+                    type="button"
+                    disabled={parsingUrl || !productUrl.trim()}
+                    onClick={() => handleAutoFillFromUrl()}
+                    className="px-4 py-2.5 rounded-xl bg-brand-navy hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition disabled:opacity-40"
+                  >
+                    {parsingUrl ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> 추출 중...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5 text-brand-sky" /> 자동 채우기
+                      </>
+                    )}
+                  </button>
+                </div>
+                {urlNotice && (
+                  <div className="flex items-center gap-2.5 text-[11px] text-sky-800">
+                    {productImageUrl && (
+                      <img
+                        src={productImageUrl}
+                        alt="제품 썸네일"
+                        className="w-9 h-9 rounded-lg object-cover border border-sky-200 bg-white shrink-0"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    )}
+                    <span>{urlNotice}</span>
+                  </div>
+                )}
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">제공 제품 *</label>
-                <input
-                  type="text"
-                  required
-                  value={productName}
-                  onChange={(e) => setProductName(e.target.value)}
-                  placeholder="예: 저자극 시카 수분 앰플 30ml"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
-                />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">캠페인명 *</label>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="예: 12월 저자극 시카 수분 앰플 체험단"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">제공 제품 *</label>
+                  <input
+                    type="text"
+                    required
+                    value={productName}
+                    onChange={(e) => setProductName(e.target.value)}
+                    placeholder="예: 저자극 시카 수분 앰플 30ml"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">채널</label>
+                  <select
+                    value={channel}
+                    onChange={(e) => setChannel(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-sky"
+                  >
+                    <option value="인스타그램">인스타그램</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">캠페인 시작일</label>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">캠페인 종료일</label>
+                  <input
+                    type="date"
+                    value={endDate}
+                    min={startDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
+                  />
+                </div>
               </div>
 
               <div>
@@ -233,113 +352,38 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
             </div>
           </div>
 
-          {/* 선택 설정 (제품 링크 · 기간 · 5대 가이드라인) 접이식 아코디언 */}
           <div className="pt-4 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setShowAdvanced((prev) => !prev)}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 transition text-left"
-            >
-              <div className="flex items-center gap-2.5">
-                <SlidersHorizontal className="w-4 h-4 text-brand-sky shrink-0" />
-                <div>
-                  <div className="text-xs font-bold text-brand-navy">
-                    상세 설정 (선택) — 제품 링크 · 기간 · 5대 가이드라인
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    기본값(브랜드 DNA 기반 5대 가이드라인 · 오늘~30일)이 자동 적용되어 있어 바로 생성하셔도 됩니다.
-                  </div>
-                </div>
-              </div>
-              {showAdvanced ? (
-                <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-              ) : (
-                <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-              )}
-            </button>
+            <h2 className="text-base font-bold text-brand-navy">5대 가이드라인</h2>
+            <p className="text-xs text-slate-400 mt-0.5 mb-4">
+              기본값이 미리 채워져 있어 그대로 진행하거나 필요한 항목만 수정하실 수 있습니다.
+            </p>
 
-            {showAdvanced && (
-              <div className="mt-4 space-y-5 pt-2">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                      제품 링크 URL (선택)
-                    </label>
-                    <input
-                      type="url"
-                      value={productUrl}
-                      onChange={(e) => setProductUrl(e.target.value)}
-                      placeholder="https://brand.com/products/cica-ampoule"
-                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
-                    />
+            <div className="space-y-3">
+              {[
+                { num: '01', label: '타깃 고객', val: g1, set: setG1 },
+                { num: '02', label: '콘텐츠 무드', val: g2, set: setG2 },
+                { num: '03', label: '핵심 메시지', val: g3, set: setG3 },
+                { num: '04', label: '필수 조건', val: g4, set: setG4 },
+                { num: '05', label: '제외 조건', val: g5, set: setG5 },
+              ].map((item) => (
+                <div
+                  key={item.num}
+                  className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 p-3 rounded-xl border border-slate-200/80 bg-slate-50/40"
+                >
+                  <div className="w-32 shrink-0 flex items-center gap-2 text-xs font-bold text-brand-navy">
+                    <span className="text-slate-400">{item.num}</span>
+                    <span>{item.label}</span>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">채널</label>
-                    <select
-                      value={channel}
-                      onChange={(e) => setChannel(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-brand-sky"
-                    >
-                      <option value="인스타그램">인스타그램</option>
-                    </select>
-                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={item.val}
+                    onChange={(e) => item.set(e.target.value)}
+                    className="flex-1 px-3 py-1.5 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:border-brand-sky"
+                  />
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                      캠페인 시작일
-                    </label>
-                    <input
-                      type="date"
-                      value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                      캠페인 종료일
-                    </label>
-                    <input
-                      type="date"
-                      value={endDate}
-                      min={startDate}
-                      onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2.5">
-                  <div className="text-xs font-bold text-brand-navy">5대 가이드라인 세부 수정</div>
-                  {[
-                    { num: '01', label: '타깃 고객', val: g1, set: setG1 },
-                    { num: '02', label: '콘텐츠 무드', val: g2, set: setG2 },
-                    { num: '03', label: '핵심 메시지', val: g3, set: setG3 },
-                    { num: '04', label: '필수 조건', val: g4, set: setG4 },
-                    { num: '05', label: '제외 조건', val: g5, set: setG5 },
-                  ].map((item) => (
-                    <div
-                      key={item.num}
-                      className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 p-3 rounded-xl border border-slate-200/80 bg-slate-50/40"
-                    >
-                      <div className="w-32 shrink-0 flex items-center gap-2 text-xs font-bold text-brand-navy">
-                        <span className="text-slate-400">{item.num}</span>
-                        <span>{item.label}</span>
-                      </div>
-                      <input
-                        type="text"
-                        required
-                        value={item.val}
-                        onChange={(e) => item.set(e.target.value)}
-                        className="flex-1 px-3 py-1.5 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:border-brand-sky"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+              ))}
+            </div>
           </div>
 
           <div className="pt-4 flex items-center justify-between">

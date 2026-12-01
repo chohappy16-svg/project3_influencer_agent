@@ -157,6 +157,7 @@ def test_generate_outreach_dm_logic():
             brand_name="클린랩 코스메틱",
             tone="FRIENDLY_PROFESSIONAL",
             additional_point="이번 봄 신제품 론칭 사전 체험단 초대",
+            product_url="https://cleanlab.example.com/products/cica-ampoule",
         )
     )
 
@@ -168,6 +169,8 @@ def test_generate_outreach_dm_logic():
     assert "시카 수분 앰플" in dm_res["dm_text"] or "클린랩" in dm_res["dm_text"]
     # 기본 무상 시딩 모드에서는 원고료 여지 문구가 절대 포함되면 안 됨
     assert "원고료" not in dm_res["dm_text"]
+    # 제품 링크가 하단에 자동 첨부되어야 함
+    assert "https://cleanlab.example.com/products/cica-ampoule" in dm_res["dm_text"]
 
 
 def test_zero_feed_or_private_blocked_in_track1():
