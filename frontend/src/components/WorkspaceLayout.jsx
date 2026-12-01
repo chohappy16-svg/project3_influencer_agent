@@ -84,20 +84,6 @@ export default function WorkspaceLayout({
 
         {/* Bottom Area */}
         <div className="p-4 space-y-3">
-          {/* Brand AI Card */}
-          <div className="p-3.5 rounded-xl bg-white/5 border border-white/10">
-            <div className="text-xs font-bold text-white mb-1">브랜드를 기억하는 AI</div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              저장된 브랜드 DNA를 기준으로 모든 후보를 일관되게 분석합니다.
-            </p>
-            <button
-              onClick={() => onNavigate('dna')}
-              className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-200 hover:text-brand-sky transition"
-            >
-              브랜드 DNA 확인 <ArrowUpRight className="w-3 h-3" />
-            </button>
-          </div>
-
           <div className="flex items-center gap-2 px-2 py-1 text-xs text-slate-400">
             <HelpCircle className="w-3.5 h-3.5" />
             <span>도움말</span>
