@@ -38,6 +38,7 @@ import { FitStatusBadge, ApprovalStateBadge } from '../components/StatusBadge';
 import { InfoTooltip } from '../components/InfoTooltip';
 import OutreachDmModal from '../components/OutreachDmModal';
 import DiscoveryModal from '../components/DiscoveryModal';
+import { NegotiationBadge, DueDateBadge } from '../components/CandidateOperationsTabs';
 import { campaignsApi } from '../api/client';
 
 export default function CampaignResultsPage({
@@ -721,8 +722,12 @@ export default function CampaignResultsPage({
                             )}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-brand-navy group-hover:text-brand-sky">
-                              @{r.instagram_id}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-brand-navy group-hover:text-brand-sky">
+                                @{r.instagram_id}
+                              </span>
+                              <NegotiationBadge status={r.negotiation_status} />
+                              <DueDateBadge dueDate={r.due_date} isHumanConfirmed={r.is_human_confirmed} />
                             </div>
                             <div className="text-[11px] text-slate-400 truncate max-w-[160px]">
                               {r.full_name || r.instagram_tier}

@@ -88,6 +88,14 @@ export const campaignsApi = {
     apiClient
       .post(`/api/campaigns/${campaignId}/discover/analyze`, { instagram_ids: instagramIds })
       .then((r) => r.data),
+  updateOperations: (resultId, payload) =>
+    apiClient.patch(`/api/results/${resultId}/operations`, payload).then((r) => r.data),
+  checkFulfillment: (resultId, payload) =>
+    apiClient.post(`/api/results/${resultId}/fulfillment-check`, payload).then((r) => r.data),
+  confirmFulfillment: (resultId, isHumanConfirmed) =>
+    apiClient
+      .patch(`/api/results/${resultId}/human-confirm`, { is_human_confirmed: Boolean(isHumanConfirmed) })
+      .then((r) => r.data),
   generateOutreachDm: (resultId, payload = {}) =>
     apiClient
       .post(`/api/results/${resultId}/generate-dm`, {

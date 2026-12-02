@@ -76,9 +76,12 @@ def update_result_operations(
             auto_due = _calc_default_due_date(s_val)
             if auto_due:
                 row.due_date = auto_due
-
-    if req.due_date is not None and req.due_date.strip():
-        row.due_date = req.due_date.strip()
+    if req.due_date is not None:
+        d_val = req.due_date.strip()
+        if d_val:
+            row.due_date = d_val
+        elif not row.shipped_at:
+            row.due_date = None
 
     db.commit()
     db.refresh(row)

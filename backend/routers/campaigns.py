@@ -706,6 +706,10 @@ async def refresh_campaign_account_status(
             thumbs = json.loads(r.thumbnails_json) if r.thumbnails_json else []
         except Exception:
             thumbs = []
+        try:
+            f_report = json.loads(r.fulfillment_report) if getattr(r, "fulfillment_report", None) else None
+        except Exception:
+            f_report = None
         items.append(
             schemas.InfluencerResultItem(
                 id=r.id,
@@ -727,6 +731,15 @@ async def refresh_campaign_account_status(
                 one_line_verdict=r.one_line_verdict,
                 rationale_bullets=bullets,
                 thumbnails=thumbs,
+                negotiation_status=getattr(r, "negotiation_status", None) or "PENDING",
+                negotiation_memo=getattr(r, "negotiation_memo", None),
+                tracking_carrier=getattr(r, "tracking_carrier", None),
+                tracking_number=getattr(r, "tracking_number", None),
+                shipped_at=getattr(r, "shipped_at", None),
+                due_date=getattr(r, "due_date", None),
+                submitted_post_url=getattr(r, "submitted_post_url", None),
+                fulfillment_report=f_report,
+                is_human_confirmed=bool(getattr(r, "is_human_confirmed", False)),
             )
         )
 
@@ -1523,6 +1536,14 @@ def export_approved_candidates_xlsx(
         "소통 진정성",
         "AI 1줄 핵심 요약",
         "상세 판정 사유",
+        "섭외 협상 상태",
+        "협상 메모",
+        "택배사",
+        "운송장 번호",
+        "제품 발송일",
+        "업로드 마감일",
+        "업로드 게시물 URL",
+        "최종 검수 승인",
     ]
     ws.append(headers)
 
@@ -1533,6 +1554,13 @@ def export_approved_candidates_xlsx(
         cell.fill = header_fill
         cell.font = header_font
         cell.alignment = Alignment(horizontal="center", vertical="center")
+
+    neg_label_map = {
+        "PENDING": "미정",
+        "NEGOTIATING": "조건 조율중",
+        "ACCEPTED": "섭외 확정",
+        "REJECTED": "거절",
+    }
 
     for idx, r in enumerate(approved_rows, start=1):
         try:
@@ -1559,10 +1587,18 @@ def export_approved_candidates_xlsx(
                 r.communication_authenticity,
                 r.one_line_verdict or "",
                 bullets_str,
+                neg_label_map.get(getattr(r, "negotiation_status", None) or "PENDING", "미정"),
+                getattr(r, "negotiation_memo", None) or "",
+                getattr(r, "tracking_carrier", None) or "",
+                getattr(r, "tracking_number", None) or "",
+                getattr(r, "shipped_at", None) or "",
+                getattr(r, "due_date", None) or "",
+                getattr(r, "submitted_post_url", None) or "",
+                "승인 완료" if getattr(r, "is_human_confirmed", False) else "대기",
             ]
         )
 
-    col_widths = [6, 20, 22, 12, 12, 11, 20, 18, 13, 18, 12, 13, 16, 13, 45, 60]
+    col_widths = [6, 20, 22, 12, 12, 11, 20, 18, 13, 18, 12, 13, 16, 13, 45, 60, 14, 30, 14, 18, 13, 13, 38, 12]
     for i, w in enumerate(col_widths, start=1):
         col_letter = ws.cell(row=1, column=i).column_letter
         ws.column_dimensions[col_letter].width = w

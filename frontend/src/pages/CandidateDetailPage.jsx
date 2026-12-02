@@ -32,6 +32,12 @@ import {
 import { FitStatusBadge, ApprovalStateBadge } from '../components/StatusBadge';
 import { InfoTooltip } from '../components/InfoTooltip';
 import OutreachDmModal from '../components/OutreachDmModal';
+import {
+  NegotiationBadge,
+  DueDateBadge,
+  OperationsTabPanel,
+  FulfillmentTabPanel,
+} from '../components/CandidateOperationsTabs';
 import { campaignsApi } from '../api/client';
 
 const SKIN_MAP = {
@@ -92,8 +98,10 @@ export default function CandidateDetailPage({
   onBack,
   onStartCompare,
   onDecisionUpdated,
+  onCandidateUpdated,
 }) {
   const [detail, setDetail] = useState(candidate);
+  const [activeTab, setActiveTab] = useState('analysis'); // 'analysis' | 'operations' | 'fulfillment'
   const [loading, setLoading] = useState(true);
   const [deciding, setDeciding] = useState(false);
   const [toast, setToast] = useState('');
@@ -199,6 +207,8 @@ export default function CandidateDetailPage({
             </a>
             <FitStatusBadge status={detail.fit_status} tooltipText={detail.one_line_verdict} />
             <ApprovalStateBadge state={detail.approval_state} />
+            <NegotiationBadge status={detail.negotiation_status} />
+            <DueDateBadge dueDate={detail.due_date} isHumanConfirmed={detail.is_human_confirmed} />
           </div>
           <div className="text-sm text-slate-600 font-medium">{detail.full_name || detail.influencer_tier}</div>
           <div className="text-xs text-slate-400">
@@ -256,6 +266,50 @@ export default function CandidateDetailPage({
         </div>
       </div>
 
+      {/* 3-Tab Switcher: AI 사전 분석 | 섭외 · 배송 · 일정 | 사후 콘텐츠 검수 */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-1.5 inline-flex flex-wrap gap-1">
+        {[
+          { id: 'analysis', label: '1. AI 사전 분석' },
+          { id: 'operations', label: '2. 섭외 · 배송 · 일정' },
+          { id: 'fulfillment', label: '3. 사후 콘텐츠 검수' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
+              activeTab === tab.id
+                ? 'bg-brand-navy text-white shadow-xs'
+                : 'text-slate-500 hover:text-brand-navy hover:bg-slate-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'operations' && (
+        <OperationsTabPanel
+          detail={detail}
+          onSynced={(patch) => {
+            setDetail((prev) => ({ ...prev, ...patch }));
+            if (onCandidateUpdated) onCandidateUpdated(detail.id, patch);
+          }}
+        />
+      )}
+
+      {activeTab === 'fulfillment' && (
+        <FulfillmentTabPanel
+          detail={detail}
+          onSynced={(patch) => {
+            setDetail((prev) => ({ ...prev, ...patch }));
+            if (onCandidateUpdated) onCandidateUpdated(detail.id, patch);
+          }}
+        />
+      )}
+
+      {activeTab === 'analysis' && (
+      <>
       {/* Middle Row: Beauty/Lifestyle Profile (8) + Fee/ER Card (4) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-7">
@@ -417,6 +471,8 @@ export default function CandidateDetailPage({
           </div>
         </div>
       </div>
+      </>
+      )}
 
       {/* Compare Partner Picker Modal */}
       {showComparePicker && (

@@ -145,6 +145,15 @@ export default function App() {
     }
   };
 
+  const handleCandidateUpdated = (resultId, patch) => {
+    setCampaignResults((prev) =>
+      prev.map((r) => (r.id === resultId ? { ...r, ...patch } : r))
+    );
+    if (activeCandidate && activeCandidate.id === resultId) {
+      setActiveCandidate((prev) => ({ ...prev, ...patch }));
+    }
+  };
+
   const handleResultsDeleted = (deletedIds) => {
     const idSet = new Set(deletedIds);
     setCampaignResults((prev) => prev.filter((r) => !idSet.has(r.id)));
@@ -284,6 +293,7 @@ export default function App() {
           compareIds={compareIds}
           onBack={() => setView('results')}
           onDecisionUpdated={handleDecisionUpdated}
+          onCandidateUpdated={handleCandidateUpdated}
           onStartCompare={(ids) => {
             setCompareIds(ids);
             setView('compare');
