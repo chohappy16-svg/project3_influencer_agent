@@ -37,6 +37,7 @@ import {
 import { FitStatusBadge, ApprovalStateBadge } from '../components/StatusBadge';
 import { InfoTooltip } from '../components/InfoTooltip';
 import OutreachDmModal from '../components/OutreachDmModal';
+import DiscoveryModal from '../components/DiscoveryModal';
 import { campaignsApi } from '../api/client';
 
 export default function CampaignResultsPage({
@@ -47,6 +48,7 @@ export default function CampaignResultsPage({
   uploadSummary = null,
   onDismissUploadSummary,
   onResultsReplaced,
+  onDiscoveryAnalyzeComplete,
   loading,
   compareIds = [],
   onChangeCompareIds,
@@ -94,6 +96,8 @@ export default function CampaignResultsPage({
 
   // [Phase 1 A안] 1:1 맞춤형 섭외 DM 보내기 모달 대상 후보
   const [dmTarget, setDmTarget] = useState(null);
+  // [Phase 2 Step 2] AI 후보 자동 발굴 모달 상태
+  const [showDiscoveryModal, setShowDiscoveryModal] = useState(false);
 
   useEffect(() => {
     setIsSourcingDone(Boolean(campaign.is_sourcing_completed));
@@ -373,10 +377,17 @@ export default function CampaignResultsPage({
           </button>
           <button
             type="button"
+            onClick={() => setShowDiscoveryModal(true)}
+            className="px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-xs font-bold text-indigo-700 hover:bg-indigo-100 flex items-center gap-1.5 transition"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> AI 후보 자동 발굴
+          </button>
+          <button
+            type="button"
             disabled={refreshingStatus || results.length === 0}
             onClick={handleRefreshStatus}
             title="LLM 비용 0원으로 현재 후보들의 비공개 전환 및 게시물 유무만 빠르게 재확인합니다"
-            className="px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 flex items-center gap-1.5 transition disabled:opacity-40"
+            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 flex items-center gap-1.5 transition disabled:opacity-40"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshingStatus ? 'animate-spin' : ''}`} />
             {refreshingStatus ? '점검 중...' : '비공개·상태 점검 (무료)'}
@@ -1034,6 +1045,14 @@ export default function CampaignResultsPage({
 
       {/* [Phase 1 A안] 1:1 맞춤형 섭외 DM 보내기 모달 (공통 컴포넌트) */}
       <OutreachDmModal candidate={dmTarget} onClose={() => setDmTarget(null)} />
+
+      {/* [Phase 2 Step 2] AI 후보 자동 발굴 모달 */}
+      <DiscoveryModal
+        open={showDiscoveryModal}
+        campaign={campaign}
+        onClose={() => setShowDiscoveryModal(false)}
+        onAnalyzeComplete={onDiscoveryAnalyzeComplete}
+      />
     </div>
   );
 }

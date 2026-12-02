@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT_DIR / "backend"))
 
 from services.discovery_graph import (
     _extract_handles_from_search_result,
+    _is_brand_official_account,
     _is_valid_handle,
     _matches_follower_tier,
     run_influencer_discovery,
@@ -49,6 +50,12 @@ def test_handle_extraction_and_reserved_filtering():
     assert _is_valid_handle("stories") is False
     assert _is_valid_handle("12345") is False
     assert _is_valid_handle("clean_beauty.kr") is True
+
+    # 브랜드 공식 계정 필터링 검증
+    assert _is_brand_official_account("innisfreeofficial", "INNISFREE", "") is True
+    assert _is_brand_official_account("medikin_official", "메디킨", "") is True
+    assert _is_brand_official_account("some_brand", "뷰티샵", "브랜드 공식 계정입니다") is True
+    assert _is_brand_official_account("soena_td", "서나 | 뷰티 인플루언서", "원고&협찬 DM") is False
 
 
 def test_follower_tier_filter():

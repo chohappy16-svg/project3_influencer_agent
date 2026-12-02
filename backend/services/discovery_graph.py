@@ -132,6 +132,31 @@ def _extract_handles_from_search_result(url: str, title: str, content: str) -> L
     return found
 
 
+BRAND_HANDLE_KEYWORDS = ("official", "_mall", "_store", "_shop", "_brand", ".official", ".mall", ".store")
+BRAND_BIO_KEYWORDS = (
+    "공식 계정",
+    "공식계정",
+    "공식몰",
+    "공식 인스타그램",
+    "official account",
+    "고객센터",
+    "스마트스토어",
+    "자사몰",
+    "할인 프로모션",
+)
+
+
+def _is_brand_official_account(handle: str, full_name: str, bio: str) -> bool:
+    """브랜드 공식 계정·쇼핑몰 계정을 필터링하여 개인 크리에이터만 남깁니다."""
+    h = (handle or "").strip().lower()
+    if any(kw in h for kw in BRAND_HANDLE_KEYWORDS):
+        return True
+    combined = f"{full_name or ''} {bio or ''}".lower()
+    if any(kw in combined for kw in BRAND_BIO_KEYWORDS):
+        return True
+    return False
+
+
 def _matches_follower_tier(followers: int, tier: str) -> bool:
     if followers <= 0:
         return False
@@ -335,6 +360,10 @@ async def lightweight_verify_node(state: DiscoveryState) -> Dict[str, Any]:
 
             # 비공개 / 게시물 0건 / 수집된 미디어 0건 즉시 탈락 (환각 원천 차단)
             if is_priv or posts_cnt <= 0 or has_no_media:
+                continue
+
+            # 브랜드 공식몰/기업 계정 제외 (개인 크리에이터만 선별)
+            if _is_brand_official_account(prof["instagram_id"], prof.get("full_name") or "", prof.get("bio") or ""):
                 continue
 
             # 팔로워 구간 필터링

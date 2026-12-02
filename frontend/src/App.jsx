@@ -256,6 +256,7 @@ export default function App() {
           uploadSummary={lastUploadSummary}
           onDismissUploadSummary={() => setLastUploadSummary(null)}
           onResultsReplaced={(newRows) => setCampaignResults(newRows)}
+          onDiscoveryAnalyzeComplete={handleAnalysisComplete}
           loading={loadingResults}
           compareIds={compareIds}
           onChangeCompareIds={setCompareIds}

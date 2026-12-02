@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Upload, Check, FileText, Download, ArrowRight, ArrowLeft, AlertCircle, Edit3, X, Sparkles, Loader2, FileSpreadsheet } from 'lucide-react';
 import { campaignsApi } from '../api/client';
+import DiscoveryModal from '../components/DiscoveryModal';
 
 const HEADER_TOKENS = new Set(['instagram_id', 'id', 'username', 'handle', '인스타아이디', '아이디', '계정']);
 
@@ -50,6 +51,7 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
   const [progress, setProgress] = useState(18);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
+  const [showDiscoveryModal, setShowDiscoveryModal] = useState(false);
 
   const currentTip = useMemo(() => {
     const matched = LOADING_STEPS.filter((s) => elapsedSec >= s.afterSec);
@@ -257,16 +259,25 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
   // [화면 2] 후보 목록 등록 화면 (파일 업로드 또는 직접 수기 입력)
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-brand-navy">후보 업로드</h1>
           <p className="text-sm text-slate-500 mt-1">
-            분석할 인플루언서 목록을 등록해 주세요. 최대 50명까지 한 번에 분석합니다.
+            분석할 인플루언서 목록을 등록하거나, AI 자동 발굴 에이전트로 새 크리에이터를 찾아보세요.
           </p>
         </div>
-        <button onClick={onBack} className="text-xs font-semibold text-slate-500 hover:text-brand-navy">
-          캠페인 목록으로 돌아가기
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setShowDiscoveryModal(true)}
+            className="px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-700 inline-flex items-center gap-1.5 transition"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> AI 후보 자동 발굴
+          </button>
+          <button onClick={onBack} className="text-xs font-semibold text-slate-500 hover:text-brand-navy">
+            캠페인 목록으로 돌아가기
+          </button>
+        </div>
       </div>
 
       {/* Stepper */}
@@ -581,6 +592,12 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
           </div>
         </div>
       </div>
+      <DiscoveryModal
+        open={showDiscoveryModal}
+        campaign={campaign}
+        onClose={() => setShowDiscoveryModal(false)}
+        onAnalyzeComplete={onAnalysisComplete}
+      />
     </div>
   );
 }

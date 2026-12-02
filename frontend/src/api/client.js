@@ -82,6 +82,12 @@ export const campaignsApi = {
     apiClient.post('/api/campaigns/parse-product-url', { url }).then((r) => r.data),
   refreshStatus: (campaignId) =>
     apiClient.post(`/api/campaigns/${campaignId}/refresh-status`).then((r) => r.data),
+  discoverCandidates: (campaignId, payload) =>
+    apiClient.post(`/api/campaigns/${campaignId}/discover`, payload).then((r) => r.data),
+  analyzeDiscovered: (campaignId, instagramIds) =>
+    apiClient
+      .post(`/api/campaigns/${campaignId}/discover/analyze`, { instagram_ids: instagramIds })
+      .then((r) => r.data),
   generateOutreachDm: (resultId, payload = {}) =>
     apiClient
       .post(`/api/results/${resultId}/generate-dm`, {
