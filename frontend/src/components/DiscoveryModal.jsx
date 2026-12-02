@@ -214,10 +214,10 @@ export default function DiscoveryModal({ open, campaign, onClose, onAnalyzeCompl
           <div className="py-8 flex flex-col items-center justify-center gap-2.5 text-center">
             <Loader2 className="w-7 h-7 text-brand-sky animate-spin" />
             <div className="text-xs font-bold text-brand-navy">
-              LangGraph 에이전트가 인스타그램 공개 크리에이터를 탐색하고 있습니다...
+              LangGraph 에이전트가 브랜드·기업 계정을 제외하고 크리에이터를 탐색하고 있습니다...
             </div>
             <p className="text-[11px] text-slate-400">
-              비공개 계정·브랜드 공식 계정을 자동 제외하고 조건에 맞는 후보만 추려내는 중입니다 (약 5~15초 소요)
+              비공개·브랜드 공식 계정을 자동 제외하고 개인 크리에이터와 정보성 매거진만 선별 중입니다 (약 8~18초 소요)
             </p>
           </div>
         )}
@@ -311,9 +311,18 @@ export default function DiscoveryModal({ open, campaign, onClose, onAnalyzeCompl
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-bold text-brand-navy truncate">@{c.instagram_id}</span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
+                            {c.account_type === 'CURATION_MAGAZINE' ? (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold whitespace-nowrap">
+                                📰 정보성 매거진
+                              </span>
+                            ) : (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-50 text-brand-sky border border-sky-200 font-bold whitespace-nowrap">
+                                👤 크리에이터
+                              </span>
+                            )}
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold whitespace-nowrap">
                               팔로워 {formatFollowers(c.followers_count)}
                             </span>
                             <span className="text-[10px] text-slate-400">R{c.discovered_round}</span>

@@ -390,6 +390,7 @@ class DiscoveredCandidateItem(BaseModel):
     posts_count: int = 0
     engagement_rate: float = 0.0
     primary_format: str = "FEED"
+    account_type: Literal["INDIVIDUAL_CREATOR", "CURATION_MAGAZINE"] = "INDIVIDUAL_CREATOR"
     thumbnail_url: Optional[str] = None
     bio: Optional[str] = None
     source_snippet: Optional[str] = None

@@ -132,29 +132,114 @@ def _extract_handles_from_search_result(url: str, title: str, content: str) -> L
     return found
 
 
-BRAND_HANDLE_KEYWORDS = ("official", "_mall", "_store", "_shop", "_brand", ".official", ".mall", ".store")
-BRAND_BIO_KEYWORDS = (
-    "공식 계정",
-    "공식계정",
-    "공식몰",
-    "공식 인스타그램",
-    "official account",
-    "고객센터",
-    "스마트스토어",
-    "자사몰",
-    "할인 프로모션",
-)
+FALLBACK_ORG_KEYWORDS = ("고객센터", "주식회사", "(주)", "자사몰", "공식몰", "공식 계정", "공식계정")
 
 
-def _is_brand_official_account(handle: str, full_name: str, bio: str) -> bool:
-    """브랜드 공식 계정·쇼핑몰 계정을 필터링하여 개인 크리에이터만 남깁니다."""
-    h = (handle or "").strip().lower()
-    if any(kw in h for kw in BRAND_HANDLE_KEYWORDS):
-        return True
+def _fallback_classify_account_type(handle: str, full_name: str, bio: str) -> str:
+    """Gemini & OpenAI 모두 일시 불가할 때만 작동하는 최소 안전 폴백 분류기"""
     combined = f"{full_name or ''} {bio or ''}".lower()
-    if any(kw in combined for kw in BRAND_BIO_KEYWORDS):
-        return True
-    return False
+    if any(kw in combined for kw in FALLBACK_ORG_KEYWORDS):
+        return "BRAND_OR_STORE"
+    return "INDIVIDUAL_CREATOR"
+
+
+async def _classify_account_types_batch(
+    candidates_info: List[Dict[str, Any]],
+) -> Dict[str, str]:
+    """
+    [문맥 기반 3분류 배치 LLM 판별기]
+    하드코딩된 아이디 블랙리스트('official' 등)의 과필터링 한계를 없애고,
+    계정의 [아이디 + 이름 + 바이오 + 팔로워 수 + 최근 캡션 1줄] 전체 문맥을 바탕으로
+    Gemini 2.5 Flash(배치 1회 호출, ~0.1원)가 3가지 유형으로 정밀 분류합니다.
+      - INDIVIDUAL_CREATOR: 개인 크리에이터/인플루언서/모델/유튜버 (아이디에 official이 있거나 공구·마켓 병행도 포함)
+      - CURATION_MAGAZINE: 여러 브랜드의 뷰티 꿀팁·추천템을 정리해 소개하는 1인/소규모 정보성 큐레이션 계정
+      - BRAND_OR_STORE: 자사 제품/서비스를 판매·홍보하는 기업·브랜드(예: 다이슨 코리아, 이니스프리), 쇼핑몰, 병원, 대형 언론사 매거진(보그·얼루어·엘르 등)
+    """
+    if not candidates_info:
+        return {}
+
+    payload_items = [
+        {
+            "instagram_id": c["instagram_id"],
+            "full_name": c.get("full_name") or "",
+            "followers_count": c.get("followers_count") or 0,
+            "bio": (c.get("bio") or "")[:150],
+            "sample_caption": (c.get("sample_caption") or "")[:140],
+        }
+        for c in candidates_info
+    ]
+
+    prompt = (
+        "당신은 B2B 인플루언서 마케팅 계정 유형 분류 전문가입니다.\n"
+        "아래 인스타그램 계정 목록을 문맥과 브랜드 지식을 바탕으로 각각 다음 3가지 중 하나로 정확히 분류하세요:\n\n"
+        "1. INDIVIDUAL_CREATOR (통과): 개인 인플루언서, 뷰티 크리에이터, 모델, 유튜버, 코덕 일상 계정.\n"
+        "   - 주의: 아이디에 'official'이 붙었거나(사칭 방지), 개인이 공구/자체 마켓을 병행하더라도 "
+        "본인 얼굴·일상·타 브랜드 리뷰 중심의 개인 크리에이터라면 반드시 INDIVIDUAL_CREATOR로 분류하세요.\n"
+        "2. CURATION_MAGAZINE (통과): 자사 제품을 파는 곳이 아니라, 여러 브랜드의 화장품 추천템·꿀팁·비교 정보를 "
+        "정리해 주는 1인/소규모 정보성 큐레이션·매거진 계정.\n"
+        "3. BRAND_OR_STORE (제외): 자사 제품·서비스를 직접 판매·홍보하는 기업/브랜드 공식 계정"
+        "(예: 다이슨 코리아 dyson_kr, 이니스프리, 메디킨, 폰케이스 쇼핑몰), 병원/클리닉, "
+        "그리고 보그·엘르·얼루어·마리끌레르 같은 대형 출판사/언론사 공식 매거진.\n\n"
+        f"[분류 대상 계정 목록]\n{json.dumps(payload_items, ensure_ascii=False)}\n\n"
+        '반드시 다음 JSON 형식으로만 응답하세요:\n'
+        '{"classifications": {"계정아이디1": "INDIVIDUAL_CREATOR", "계정아이디2": "BRAND_OR_STORE"}}'
+    )
+
+    valid_labels = {"INDIVIDUAL_CREATOR", "CURATION_MAGAZINE", "BRAND_OR_STORE"}
+
+    gemini_key = (os.getenv("GEMINI_API_Key") or os.getenv("GEMINI_API_KEY") or "").strip()
+    if gemini_key:
+        try:
+            from google import genai
+
+            def _call_gemini():
+                client = genai.Client(api_key=gemini_key)
+                return client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=prompt,
+                    config={"response_mime_type": "application/json"},
+                )
+
+            resp = await asyncio.to_thread(_call_gemini)
+            data = json.loads((resp.text or "").strip())
+            raw_map = data.get("classifications") or {}
+            if isinstance(raw_map, dict) and raw_map:
+                return {
+                    str(k).strip().lstrip("@").lower(): (v if v in valid_labels else "INDIVIDUAL_CREATOR")
+                    for k, v in raw_map.items()
+                }
+        except Exception:
+            pass
+
+    openai_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+    if openai_key:
+        try:
+            from openai import AsyncOpenAI
+
+            client = AsyncOpenAI(api_key=openai_key)
+            resp = await client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"},
+                temperature=0.0,
+            )
+            data = json.loads(resp.choices[0].message.content)
+            raw_map = data.get("classifications") or {}
+            if isinstance(raw_map, dict) and raw_map:
+                return {
+                    str(k).strip().lstrip("@").lower(): (v if v in valid_labels else "INDIVIDUAL_CREATOR")
+                    for k, v in raw_map.items()
+                }
+        except Exception:
+            pass
+
+    # 2중 LLM 모두 실패 시 최소 안전 폴백
+    return {
+        c["instagram_id"].lower(): _fallback_classify_account_type(
+            c["instagram_id"], c.get("full_name") or "", c.get("bio") or ""
+        )
+        for c in candidates_info
+    }
 
 
 def _matches_follower_tier(followers: int, tier: str) -> bool:
@@ -339,13 +424,14 @@ async def lightweight_verify_node(state: DiscoveryState) -> Dict[str, Any]:
     queries = state.get("current_queries") or []
 
     added_this_round = 0
+    brand_filtered_cnt = 0
     if raw_candidates and len(verified) < target_count:
         ids_to_check = [c["instagram_id"] for c in raw_candidates]
         live_map = await check_live_account_status_batch(ids_to_check, max_concurrency=6)
 
+        # 1) 공개·활성 계정 및 팔로워 구간 통과 후보 1차 추림 (비용 0원)
+        public_pool: List[Dict[str, Any]] = []
         for cand in raw_candidates:
-            if len(verified) >= target_count:
-                break
             ig_id = cand["instagram_id"].lower()
             prof = live_map.get(ig_id)
             if not prof:
@@ -358,26 +444,49 @@ async def lightweight_verify_node(state: DiscoveryState) -> Dict[str, Any]:
             captions = prof.get("captions") or []
             has_no_media = len(image_urls) == 0 and len(captions) == 0
 
-            # 비공개 / 게시물 0건 / 수집된 미디어 0건 즉시 탈락 (환각 원천 차단)
             if is_priv or posts_cnt <= 0 or has_no_media:
                 continue
-
-            # 브랜드 공식몰/기업 계정 제외 (개인 크리에이터만 선별)
-            if _is_brand_official_account(prof["instagram_id"], prof.get("full_name") or "", prof.get("bio") or ""):
-                continue
-
-            # 팔로워 구간 필터링
             if not _matches_follower_tier(followers_cnt, follower_tier):
                 continue
 
-            verified.append(
+            public_pool.append(
                 {
+                    "cand": cand,
+                    "prof": prof,
                     "instagram_id": prof["instagram_id"],
                     "full_name": prof.get("full_name") or prof["instagram_id"],
                     "followers_count": followers_cnt,
                     "posts_count": posts_cnt,
+                    "bio": (prof.get("bio") or "")[:150],
+                    "sample_caption": captions[0] if captions else (cand.get("source_snippet") or ""),
+                    "image_urls": image_urls,
+                }
+            )
+
+        # 2) 문맥 기반 3분류 배치 LLM 판별 (개인 크리에이터 & 정보성 매거진 유지 / 브랜드·기업 공식 계정 탈락)
+        type_map = await _classify_account_types_batch(public_pool) if public_pool else {}
+
+        for item in public_pool:
+            if len(verified) >= target_count:
+                break
+            ig_key = item["instagram_id"].lower()
+            acc_type = type_map.get(ig_key, "INDIVIDUAL_CREATOR")
+            if acc_type == "BRAND_OR_STORE":
+                brand_filtered_cnt += 1
+                continue
+
+            prof = item["prof"]
+            cand = item["cand"]
+            image_urls = item["image_urls"]
+            verified.append(
+                {
+                    "instagram_id": item["instagram_id"],
+                    "full_name": item["full_name"],
+                    "followers_count": item["followers_count"],
+                    "posts_count": item["posts_count"],
                     "engagement_rate": float(prof.get("engagement_rate") or 0.0),
                     "primary_format": prof.get("primary_format") or "FEED",
+                    "account_type": "CURATION_MAGAZINE" if acc_type == "CURATION_MAGAZINE" else "INDIVIDUAL_CREATOR",
                     "thumbnail_url": image_urls[0] if image_urls else None,
                     "bio": (prof.get("bio") or "")[:140],
                     "source_snippet": cand.get("source_snippet") or "",
@@ -387,12 +496,13 @@ async def lightweight_verify_node(state: DiscoveryState) -> Dict[str, Any]:
             added_this_round += 1
 
     logs = list(state.get("step_logs") or [])
+    brand_note = f" (브랜드·기업 계정 {brand_filtered_cnt}건 자동 제외)" if brand_filtered_cnt > 0 else ""
     if len(verified) >= target_count:
-        note = f"목표 인원({target_count}명) 달성 완료!"
+        note = f"목표 인원({target_count}명) 달성 완료!{brand_note}"
     elif iteration >= int(state.get("max_iterations") or 3):
-        note = f"최대 탐색 라운드({iteration}회) 도달로 탐색 종료"
+        note = f"최대 탐색 라운드({iteration}회) 도달로 탐색 종료{brand_note}"
     else:
-        note = f"목표 미달({len(verified)}/{target_count}명) ➔ 다음 라운드 연관 키워드 자동 확장 예정"
+        note = f"목표 미달({len(verified)}/{target_count}명){brand_note} ➔ 다음 라운드 연관 키워드 자동 확장 예정"
 
     logs.append(
         {
