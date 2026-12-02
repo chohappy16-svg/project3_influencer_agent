@@ -576,17 +576,6 @@ export default function CampaignDashboardPage({
               {user?.brand_url || '자사몰 미등록'}
             </div>
 
-            <div className="flex flex-wrap gap-1.5 mt-3">
-              {['자연광', '순한 성분', '미니멀'].map((tag) => (
-                <span
-                  key={tag}
-                  className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-
             <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-xs text-slate-600 leading-relaxed">
               {user?.brand_dna_summary ||
                 '따뜻한 자연광과 깨끗한 피부결·일상 여백의 미를 지향하는 클린 라이프스타일 브랜드 페르소나입니다.'}

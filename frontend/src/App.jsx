@@ -27,6 +27,7 @@ export default function App() {
   const [lastUploadSummary, setLastUploadSummary] = useState(null);
 
   const [activeCandidate, setActiveCandidate] = useState(null);
+  const [detailOrigin, setDetailOrigin] = useState('results'); // 'results' | 'approved'
   const [compareIds, setCompareIds] = useState([]);
   const [cloneTemplate, setCloneTemplate] = useState(null);
 
@@ -279,6 +280,7 @@ export default function App() {
             setView('compare');
           }}
           onOpenDetail={(r) => {
+            setDetailOrigin('results');
             setActiveCandidate(r);
             setView('detail');
           }}
@@ -291,7 +293,7 @@ export default function App() {
           candidate={activeCandidate}
           allCandidates={campaignResults}
           compareIds={compareIds}
-          onBack={() => setView('results')}
+          onBack={() => setView(detailOrigin === 'approved' ? 'approved' : 'results')}
           onDecisionUpdated={handleDecisionUpdated}
           onCandidateUpdated={handleCandidateUpdated}
           onStartCompare={(ids) => {
@@ -318,9 +320,16 @@ export default function App() {
           campaigns={campaigns}
           onDecisionUpdated={handleDecisionUpdated}
           onSelectDetail={(campObj, cand) => {
+            setDetailOrigin('approved');
             setActiveCampaign(campObj);
             setActiveCandidate(cand);
             setView('detail');
+            if (campObj?.id) {
+              campaignsApi
+                .getResults(campObj.id)
+                .then((rows) => setCampaignResults(rows))
+                .catch(() => {});
+            }
           }}
         />
       )}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Download, Search, ExternalLink, RotateCcw } from 'lucide-react';
 import { campaignsApi } from '../api/client';
+import { NegotiationBadge, DueDateBadge } from '../components/CandidateOperationsTabs';
 
 export default function ApprovedCandidatesPage({ user, campaigns, onSelectDetail, onDecisionUpdated }) {
   const [selectedCampId, setSelectedCampId] = useState('ALL');
@@ -166,7 +167,7 @@ export default function ApprovedCandidatesPage({ user, campaigns, onSelectDetail
                   <th className="py-3 px-4">매칭률</th>
                   <th className="py-3 px-4">예상 원고료</th>
                   <th className="py-3 px-4">캠페인</th>
-                  <th className="py-3 px-4">선정자</th>
+                  <th className="py-3 px-4">섭외 · 일정</th>
                   <th className="py-3 px-6">상태</th>
                 </tr>
               </thead>
@@ -201,8 +202,19 @@ export default function ApprovedCandidatesPage({ user, campaigns, onSelectDetail
                       {item.recommended_fee}
                     </td>
                     <td className="py-4 px-4 text-slate-600">{item.campaign_title}</td>
-                    <td className="py-4 px-4 text-slate-600" title={user?.email || ''}>
-                      {user?.email ? user.email.split('@')[0] : '마케터'}
+                    <td className="py-4 px-4">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <NegotiationBadge status={item.negotiation_status} />
+                        <DueDateBadge
+                          dueDate={item.due_date}
+                          isHumanConfirmed={item.is_human_confirmed}
+                        />
+                        {(!item.negotiation_status || item.negotiation_status === 'PENDING') &&
+                          !item.due_date &&
+                          !item.is_human_confirmed && (
+                            <span className="text-[11px] text-slate-400">진행 대기</span>
+                          )}
+                      </div>
                     </td>
                     <td className="py-4 px-6">
                       <div className="inline-flex items-center gap-2">

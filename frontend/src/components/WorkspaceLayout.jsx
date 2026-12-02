@@ -4,10 +4,7 @@ import {
   Users,
   Dna,
   Settings,
-  Bell,
   LogOut,
-  ArrowUpRight,
-  HelpCircle,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
@@ -83,12 +80,7 @@ export default function WorkspaceLayout({
         </div>
 
         {/* Bottom Area */}
-        <div className="p-4 space-y-3">
-          <div className="flex items-center gap-2 px-2 py-1 text-xs text-slate-400">
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>도움말</span>
-          </div>
-
+        <div className="p-4">
           {/* User Profile & Logout */}
           <div className="pt-3 border-t border-white/10 flex items-center justify-between px-1">
             <div className="min-w-0">
@@ -116,14 +108,11 @@ export default function WorkspaceLayout({
             <span className="text-brand-navy font-semibold">{breadcrumb}</span>
           </div>
 
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
               <span className="w-2 h-2 rounded-full bg-brand-mint" />
               브랜드 DNA 연결됨
             </div>
-            <button className="p-1.5 rounded-lg text-slate-400 hover:text-brand-navy hover:bg-slate-100 transition">
-              <Bell className="w-4 h-4" />
-            </button>
           </div>
         </header>
 
