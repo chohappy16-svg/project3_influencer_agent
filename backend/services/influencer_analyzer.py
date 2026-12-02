@@ -113,6 +113,119 @@ def _extract_video_frames_b64(video_bytes: bytes, max_frames: int = 3) -> List[s
         return []
 
 
+AD_CAPTION_KEYWORDS = (
+    "#협찬",
+    "#제품제공",
+    "#체험단",
+    "#광고",
+    "#유료광고",
+    "#서포터즈",
+    "#무상제공",
+    "제품을 제공",
+    "제품 제공",
+    "제공받아",
+    "제공 받아",
+    "원고료",
+    "체험단으로",
+    "협찬으로",
+)
+
+
+def _compute_ad_post_stats(captions: List[str]) -> Dict[str, Any]:
+    """수집된 최근 게시물 캡션들에서 협찬·체험단·광고성 게시물 비율을 정량 계산합니다."""
+    total = len(captions or [])
+    if total == 0:
+        return {"ad_count": 0, "total_captions": 0, "ad_ratio_pct": 0.0}
+    ad_cnt = 0
+    for cap in captions:
+        low = (cap or "").lower()
+        if any(kw in low for kw in AD_CAPTION_KEYWORDS):
+            ad_cnt += 1
+    return {
+        "ad_count": ad_cnt,
+        "total_captions": total,
+        "ad_ratio_pct": round((ad_cnt / total) * 100, 1),
+    }
+
+
+def _build_grid_collage_b64(img_bytes_list: List[bytes]) -> Optional[str]:
+    """
+    최근 게시물 썸네일 4~9장을 Pillow로 1장의 정사각형 피드 그리드 콜라주(768x768)로 합성합니다.
+    - 9장 이상: 3x3 그리드 (인스타 첫 화면 9칸과 동일한 시야)
+    - 4~8장: 2x2 그리드 (4장 유연 합성)
+    - 4장 미만: None 반환 (개별 이미지 그대로 전달)
+    """
+    if len(img_bytes_list) < 4:
+        return None
+    try:
+        from PIL import Image, ImageOps
+
+        grid_n = 3 if len(img_bytes_list) >= 9 else 2
+        needed = grid_n * grid_n
+        cell_size = 256 if grid_n == 3 else 384
+        canvas_size = cell_size * grid_n
+        canvas = Image.new("RGB", (canvas_size, canvas_size), (245, 247, 250))
+
+        placed = 0
+        for raw_b in img_bytes_list[:needed]:
+            try:
+                im = Image.open(io.BytesIO(raw_b)).convert("RGB")
+                tile = ImageOps.fit(im, (cell_size, cell_size), method=Image.Resampling.LANCZOS)
+                r_idx = placed // grid_n
+                c_idx = placed % grid_n
+                canvas.paste(tile, (c_idx * cell_size, r_idx * cell_size))
+                placed += 1
+            except Exception:
+                continue
+
+        if placed < 4:
+            return None
+
+        out = io.BytesIO()
+        canvas.save(out, format="JPEG", quality=84)
+        return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("utf-8")
+    except Exception:
+        return None
+
+
+def _apply_quality_and_coherence_guardrail(
+    eval_out: schemas.InfluencerAIOutputSchema,
+    ad_stats: Optional[Dict[str, Any]] = None,
+) -> schemas.InfluencerAIOutputSchema:
+    """
+    [백엔드 코드 가드레일]
+    LLM이 실수로 잡 계정이나 고퀄 협찬 도배 계정에 과도하게 높은 APPROVE를 부여하는 것을 원천 통제합니다.
+    - UNFOCUSED_MISC(잡 계정) 또는 LOW_QUALITY_AD(저퀄 체험단 도배) ➔ 강제 REJECT (최대 48%)
+    - HIGH_QUALITY_AD(협찬/체험단 도배이나 결과물 우수) ➔ 강제 REVIEW_NEEDED (60~74%)
+    - MIXED_LIFESTYLE(감각·톤이 통일된 라이프스타일) ➔ 과필터링 방지를 위해 통과 허용
+    """
+    coherence = getattr(eval_out, "feed_coherence", "UNKNOWN")
+    ad_sat = getattr(eval_out, "ad_saturation", "UNKNOWN")
+
+    if coherence == "UNFOCUSED_MISC" or ad_sat == "LOW_QUALITY_AD":
+        eval_out.fit_status = "REJECT"
+        eval_out.overall_match_percentage = min(int(eval_out.overall_match_percentage), 48)
+        if coherence == "UNFOCUSED_MISC" and not any("잡 계정" in b or "일관성" in b for b in eval_out.rationale_bullets):
+            eval_out.rationale_bullets = (eval_out.rationale_bullets[:3]) + [
+                "전체 피드(그리드·최근 캡션) 기준 카테고리·톤앤매너 일관성이 부족한 잡 계정 성향으로 부적합 판정됨."
+            ]
+        return eval_out
+
+    if ad_sat == "HIGH_QUALITY_AD":
+        eval_out.fit_status = "REVIEW_NEEDED"
+        eval_out.overall_match_percentage = max(60, min(int(eval_out.overall_match_percentage), 74))
+        ratio_note = ""
+        if ad_stats and ad_stats.get("total_captions", 0) > 0:
+            ratio_note = f" (수집 {ad_stats['total_captions']}건 중 협찬/체험단 {ad_stats['ad_count']}건, {ad_stats['ad_ratio_pct']}%)"
+        if not any("협찬" in b or "체험단" in b for b in eval_out.rationale_bullets):
+            eval_out.rationale_bullets = (eval_out.rationale_bullets[:3]) + [
+                f"협찬·체험단 비중이 높으나{ratio_note} 촬영·연출 결과물이 우수하여 마케터 검토 필요 대상으로 분류됨."
+            ]
+        return eval_out
+
+    return eval_out
+
+
 def _encode_image_bytes_b64(img_bytes: bytes) -> Optional[str]:
     """이미지 바이트를 PIL로 리사이즈(최대 768px) 후 JPEG Base64 인코딩"""
     try:
@@ -290,7 +403,7 @@ def _fetch_live_instagram_sync(instagram_id: str) -> Dict[str, Any]:
                 counted_posts = 0
                 video_count = 0
                 image_count = 0
-                for item in raw_media[:6]:
+                for item in raw_media[:12]:
                     sm = item.get("shortcode_media", item) or {}
                     is_vid = bool(sm.get("is_video")) or sm.get("product_type") == "clips"
                     if is_vid:
@@ -301,11 +414,11 @@ def _fetch_live_instagram_sync(instagram_id: str) -> Dict[str, Any]:
                     cap_edges = (sm.get("edge_media_to_caption") or {}).get("edges", [])
                     if cap_edges and isinstance(cap_edges, list):
                         cap_txt = (cap_edges[0].get("node") or {}).get("text", "")
-                        if cap_txt and len(captions) < 3:
-                            captions.append(str(cap_txt)[:450])
+                        if cap_txt and len(captions) < 12:
+                            captions.append(str(cap_txt)[:240])
 
                     img_u = sm.get("display_url") or sm.get("thumbnail_src")
-                    if img_u and len(image_urls) < 3:
+                    if img_u and len(image_urls) < 9:
                         image_urls.append(str(img_u))
 
                     l_cnt = int(((sm.get("edge_liked_by") or sm.get("edge_media_preview_like") or {}).get("count")) or 0)
@@ -325,16 +438,14 @@ def _fetch_live_instagram_sync(instagram_id: str) -> Dict[str, Any]:
     if is_live_meta or has_embed_ctx:
         if is_private_detected or followers <= 0:
             primary_fmt = "UNKNOWN"
-        elif locals().get("video_count", 0) >= 2 or (
-            locals().get("video_count", 0) > locals().get("image_count", 0)
-            and locals().get("video_count", 0) >= 1
-        ):
+        elif locals().get("video_count", 0) >= 2 and locals().get("video_count", 0) > locals().get("image_count", 0):
             primary_fmt = "REELS"
         elif locals().get("video_count", 0) >= 1 and locals().get("image_count", 0) >= 1:
             primary_fmt = "HYBRID"
         else:
             primary_fmt = "FEED"
 
+        ad_stats = _compute_ad_post_stats(captions)
         return {
             "instagram_id": clean_id,
             "full_name": full_name,
@@ -345,7 +456,9 @@ def _fetch_live_instagram_sync(instagram_id: str) -> Dict[str, Any]:
             "primary_format": primary_fmt,
             "bio": bio,
             "captions": captions,
+            "ad_stats": ad_stats,
             "image_urls": image_urls[:3],
+            "grid_image_urls": image_urls[:9],
             "b64_images": [],
             "source": "instagram_live_embed" if has_embed_ctx else "instagram_live_meta",
         }
@@ -368,28 +481,59 @@ def _fetch_live_instagram_sync(instagram_id: str) -> Dict[str, Any]:
 
 
 async def _prepare_media_b64(profile_data: Dict[str, Any]) -> List[str]:
-    """수집된 이미지/릴스 URL 최대 3장을 비동기 다운로드 후 Base64 3장 규격으로 전처리"""
-    urls = profile_data.get("image_urls") or []
+    """
+    [3x3 그리드 콜라주 + 대표 디테일 2장 비동기 병렬 전처리]
+    - 최대 9장 썸네일을 asyncio.gather로 동시 병렬 다운로드(속도 지연 최소화)
+    - 4장 이상 수집 시: [1번: 3x3(또는 2x2) 피드 그리드 콜라주 1장] + [2~3번: 대표 디테일 2장] = 총 3장 전송 (API 비용 동일)
+    - 4장 미만 수집 시: 개별 이미지 최대 3장 그대로 전송
+    """
+    urls = profile_data.get("grid_image_urls") or profile_data.get("image_urls") or []
     if not urls:
         return []
 
-    b64_results: List[str] = []
+    async def _download_one(client: httpx.AsyncClient, url: str) -> Tuple[Optional[bytes], bool]:
+        try:
+            resp = await client.get(url)
+            if resp.status_code == 200 and resp.content:
+                is_vid = ".mp4" in url.lower() or "video" in resp.headers.get("content-type", "").lower()
+                return resp.content, is_vid
+        except Exception:
+            pass
+        return None, False
+
     async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
-        for url in urls[:3]:
-            try:
-                resp = await client.get(url)
-                if resp.status_code == 200 and resp.content:
-                    if ".mp4" in url.lower() or "video" in resp.headers.get("content-type", "").lower():
-                        frames = _extract_video_frames_b64(resp.content, max_frames=3)
-                        b64_results.extend(frames)
-                    else:
-                        encoded = _encode_image_bytes_b64(resp.content)
-                        if encoded:
-                            b64_results.append(encoded)
-            except Exception:
-                continue
-            if len(b64_results) >= 3:
-                break
+        downloaded = await asyncio.gather(*[_download_one(client, u) for u in urls[:9]])
+
+    image_bytes_list: List[bytes] = []
+    video_b64_fallback: List[str] = []
+    for raw_b, is_vid in downloaded:
+        if not raw_b:
+            continue
+        if is_vid:
+            if len(video_b64_fallback) < 2:
+                frames = _extract_video_frames_b64(raw_b, max_frames=1)
+                video_b64_fallback.extend(frames)
+        else:
+            image_bytes_list.append(raw_b)
+
+    b64_results: List[str] = []
+    # 1) 4장 이상이면 전체 피드 일관성 판별용 3x3(또는 2x2) 그리드 콜라주 1장을 첫 번째 이미지로 배치
+    collage_b64 = _build_grid_collage_b64(image_bytes_list)
+    if collage_b64:
+        b64_results.append(collage_b64)
+        # 2) 나머지 2장은 개별 결과물 퀄리티 정밀 판독용 대표 디테일 컷
+        for raw_b in image_bytes_list[:2]:
+            enc = _encode_image_bytes_b64(raw_b)
+            if enc:
+                b64_results.append(enc)
+    else:
+        for raw_b in image_bytes_list[:3]:
+            enc = _encode_image_bytes_b64(raw_b)
+            if enc:
+                b64_results.append(enc)
+
+    if len(b64_results) < 3 and video_b64_fallback:
+        b64_results.extend(video_b64_fallback[: 3 - len(b64_results)])
 
     return b64_results[:3]
 
@@ -552,27 +696,44 @@ async def _run_track2_gpt4o_evaluation(
             "릴스·피드 포맷 구분 없이 콘텐츠 퀄리티와 브랜드 무드 일치도를 중심으로 평가하세요."
         )
 
+    ad_stats = profile.get("ad_stats") or _compute_ad_post_stats(profile.get("captions") or [])
+    has_collage = len(profile.get("grid_image_urls") or []) >= 4
+
     system_prompt = (
-        "당신은 B2B 인플루언서 마케팅 의사결정 AI 에이전트입니다.\n"
-        "아래 [브랜드 페르소나 DNA], [캠페인 5대 가이드라인], [희망 콘텐츠 포맷]을 기준으로 후보자의 적합도를 정밀 분석하세요.\n\n"
+        "당신은 냉정하고 전문적인 B2B 인플루언서 마케팅 검수 AI 에이전트입니다.\n"
+        "아래 [브랜드 페르소나 DNA], [캠페인 5대 가이드라인], [희망 콘텐츠 포맷]을 기준으로 후보자의 적합도를 엄격하게 분석하세요.\n\n"
         f"[브랜드 페르소나 DNA]\n{brand_dna}\n\n"
         f"[캠페인 5대 가이드라인]\n{campaign_appeal}\n\n"
         f"[희망 콘텐츠 포맷]\n{format_guide}\n\n"
-        "[절대 원칙 - 환각(Hallucination) 통제 및 언어 강제]\n"
+        "[현업 마케터 4단계 정밀 판정 루브릭 (필수 준수)]\n"
+        "1. feed_coherence(전체 피드 일관성) 판별:\n"
+        "   - FOCUSED_NICHE: 뷰티·스킨케어·메이크업 등 캠페인 핵심 카테고리에 전문적으로 집중된 계정\n"
+        "   - MIXED_LIFESTYLE: 카페·패션·여행·뷰티·일상이 섞여 있더라도, 전체 색감·구도·분위기(톤앤매너)가 감각적으로 통일된 양질의 라이프스타일 크리에이터 (과도하게 잡 계정으로 오인하지 말 것!)\n"
+        "   - UNFOCUSED_MISC (잡 계정): 맛집·경품·생활잡화·무작위 일상·저품질 사진이 중구난방으로 섞여 있어 브랜드 전문성과 비주얼 통일성이 현저히 떨어지는 잡 계정 ➔ 반드시 REJECT (48% 이하)\n"
+        "2. ad_saturation(협찬·체험단 비중 및 결과물 퀄리티) 판별:\n"
+        "   - LOW / MODERATE: 협찬 비중이 적정하고 진정성 있는 자체 콘텐츠 비중이 높음\n"
+        "   - HIGH_QUALITY_AD: #협찬/#제품제공/#체험단 비중이 매우 높지만(도배 수준), 촬영 구도·조명·편집·제품 표현 결과물이 매우 우수함 ➔ APPROVE 대신 반드시 REVIEW_NEEDED (60~74%)로 분류하고 사유에 '협찬 비중이 높으나 콘텐츠 결과물이 우수해 마케터 검토 필요' 명시\n"
+        "   - LOW_QUALITY_AD: 의무성 단순 협찬·체험단 도배이면서 촬영 성의·비주얼 감도·소통 진정성이 모두 낮음 ➔ 반드시 REJECT (48% 이하)\n"
+        "3. 진성 브랜드 핏 크리에이터(FOCUSED_NICHE 또는 감각적인 MIXED_LIFESTYLE + 결과물 우수 + 협찬 적정)만 APPROVE(78~95%) 또는 CREATIVE_EXCEPTION(72~85%)을 부여하세요.\n\n"
+        "[환각(Hallucination) 통제 및 언어 강제]\n"
         "- skin_type, family_pet_exposure, communication_authenticity 필드는 제공된 바이오·캡션·이미지에서 "
         "명확한 근거가 확인된 경우에만 값을 지정하고, 불확실하거나 정보가 없으면 추측하지 말고 'UNKNOWN'을 반환하세요.\n"
-        "- [마케터 가이드라인 해석 원칙: '선호/우대/타깃' vs '절대 필수' 구분]\n"
-        "  * 가이드라인에 '~있으면 좋음', '~없어도 무방', '~우대', '~선호', '~권장' 등 선택적 표현이 포함된 경우, "
-        "이는 가산점 요소일 뿐 피드에 나타나지 않아도 절대 감점하거나 'REVIEW_NEEDED'로 내리지 마세요.\n"
-        "  * '타깃 고객: 20~35세 건조하고 민감한 피부' 같은 문구는 제품 타깃층 설명입니다. "
-        "인플루언서가 프로필에 자신의 피부타입을 적어두지 않아 'UNKNOWN'이더라도 결격 사유로 삼지 마세요.\n"
-        "  * 오직 '~반드시 있어야 함', '~키우는 분만 가능', '~제외'처럼 명확히 참여 자격을 제한하거나 금지한 조건에 "
-        "정면으로 위배·미확인되는 경우에만 'REVIEW_NEEDED' 또는 'REJECT'로 판정하세요.\n"
-        "  * 위와 같은 명확한 결격 사유가 없고 브랜드 DNA 및 콘텐츠 무드/감도가 잘 어울린다면, "
-        "과도하게 보수적으로 판단하지 말고 'APPROVE(적합, 78~95%)' 또는 독창적 감성이 돋보이는 'CREATIVE_EXCEPTION(예외 추천, 72~85%)'을 부여하세요.\n"
-        "- 5대 가이드라인 중 인플루언서 기존 화풍과 조율이 필요한 부분은 expected_collisions에 명시하세요.\n"
-        "- [필수] 인플루언서의 프로필, 바이오, 게시물 캡션이 영어·일본어 등 외국어로 작성되어 있더라도, "
-        "one_line_verdict, rationale_bullets, expected_collisions, scene_type_kr의 모든 문장은 반드시 자연스러운 한국어(Korean)로만 작성하세요."
+        "- '타깃 고객: 20~35세 건조하고 민감한 피부' 같은 제품 타깃층 설명은 인플루언서가 프로필에 피부타입을 적지 않아 UNKNOWN이더라도 결격 사유로 삼지 마세요.\n"
+        "- 5대 가이드라인 중 조율이 필요한 부분은 expected_collisions에 명시하세요.\n"
+        "- [필수] 인플루언서 프로필·캡션이 외국어더라도 one_line_verdict, rationale_bullets, expected_collisions, scene_type_kr는 반드시 자연스러운 한국어로만 작성하세요."
+    )
+
+    captions_list = profile.get("captions") or []
+    captions_formatted = (
+        "\n".join(f"[{idx}] {cap}" for idx, cap in enumerate(captions_list[:12], start=1))
+        if captions_list
+        else "(수집된 캡션 없음)"
+    )
+    vision_guide = (
+        "첨부 이미지 안내: 1번 이미지는 최근 피드 4~9장을 합친 전체 그리드(피드 통일성·잡 계정 판별용)이며, "
+        "2~3번 이미지는 개별 촬영·연출 결과물 퀄리티 정밀 판독용 대표 컷입니다."
+        if has_collage
+        else "첨부 이미지 안내: 최근 게시물 대표 컷입니다."
     )
 
     user_content: List[Dict[str, Any]] = [
@@ -583,8 +744,10 @@ async def _run_track2_gpt4o_evaluation(
                 f"이름: {profile['full_name']}\n"
                 f"주력 콘텐츠 포맷: {primary_format}\n"
                 f"팔로워: {profile['followers_count']}명 / 게시물: {profile['posts_count']}개\n"
+                f"정량 협찬·체험단 감지 비율: 수집 {ad_stats['total_captions']}건 중 {ad_stats['ad_count']}건 ({ad_stats['ad_ratio_pct']}%)\n"
                 f"프로필 바이오: {profile['bio']}\n"
-                f"최근 게시물 캡션:\n" + ("\n- ".join(profile["captions"]) if profile["captions"] else "(수집된 캡션 없음)")
+                f"{vision_guide}\n"
+                f"최근 게시물 캡션(최대 12건):\n{captions_formatted}"
             ),
         }
     ]
@@ -645,6 +808,7 @@ async def _run_track2_gpt4o_evaluation(
                 except Exception:
                     pass
 
+            parsed_out = _apply_quality_and_coherence_guardrail(parsed_out, ad_stats)
             return parsed_out, p_tok, c_tok, usd, krw, latency
         except Exception as exc:
             err_lower = str(exc).lower()

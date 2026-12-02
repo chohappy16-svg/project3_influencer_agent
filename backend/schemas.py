@@ -42,6 +42,25 @@ class InfluencerAIOutputSchema(BaseModel):
         default="UNKNOWN",
         description="팔로워 소통 및 리뷰 진정성 수준 (단순 전단지/봇은 LOW, 미확인 시 UNKNOWN)",
     )
+    feed_coherence: Literal["FOCUSED_NICHE", "MIXED_LIFESTYLE", "UNFOCUSED_MISC", "UNKNOWN"] = Field(
+        default="UNKNOWN",
+        description=(
+            "전체 피드 일관성 판별: "
+            "FOCUSED_NICHE(뷰티·스킨케어 등 전문 카테고리 집중) | "
+            "MIXED_LIFESTYLE(카페·패션·뷰티·일상이 감각적 톤앤매너로 통일된 라이프스타일) | "
+            "UNFOCUSED_MISC(음식·잡화·경품·일상이 무질서하게 섞여 톤과 구도가 중구난방인 잡 계정) | "
+            "UNKNOWN(판독 불가)"
+        ),
+    )
+    ad_saturation: Literal["LOW", "MODERATE", "HIGH_QUALITY_AD", "LOW_QUALITY_AD", "UNKNOWN"] = Field(
+        default="UNKNOWN",
+        description=(
+            "협찬·체험단 비중 및 결과물 퀄리티: "
+            "LOW(협찬 적음) | MODERATE(적정) | "
+            "HIGH_QUALITY_AD(협찬/체험단 도배이나 촬영·연출·제품 표현 퀄리티 우수 -> 검토 필요 대상) | "
+            "LOW_QUALITY_AD(성의 없는 의무성 협찬·체험단 도배 -> 부적합) | UNKNOWN"
+        ),
+    )
 
     expected_collisions: List[str] = Field(default_factory=list)
     rationale_bullets: List[str] = Field(..., min_length=1, max_length=4)

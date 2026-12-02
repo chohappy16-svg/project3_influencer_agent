@@ -600,7 +600,7 @@ export default function CampaignResultsPage({
                         <p>최근 피드 구성을 분석해 강점을 가진 포맷을 분류합니다.</p>
                         <p className="text-purple-300">• 🎬 릴스 특화: 숏폼 영상 비중 높음</p>
                         <p className="text-sky-300">• 📷 이미지 특화: 사진·그리드 연출 강점</p>
-                        <p className="text-teal-300">• 🎬+📷 올라운더: 영상·사진 모두 균형</p>
+                        <p className="text-teal-300">• 🎬+📷 릴스·피드 병행: 영상·사진 모두 균형</p>
                       </InfoTooltip>
                     </span>
                   </th>
@@ -742,7 +742,7 @@ export default function CampaignResultsPage({
                           </span>
                         ) : r.primary_format === 'HYBRID' ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200 text-[11px] font-bold whitespace-nowrap">
-                            🎬+📷 올라운더
+                            🎬+📷 릴스·피드 병행
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-bold whitespace-nowrap">

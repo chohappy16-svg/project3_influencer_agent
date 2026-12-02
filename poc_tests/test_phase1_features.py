@@ -30,6 +30,9 @@ from auth_utils import create_access_token, hash_password
 from main import app
 from routers.campaigns import _parse_instagram_ids
 from services.influencer_analyzer import (
+    _apply_quality_and_coherence_guardrail,
+    _build_grid_collage_b64,
+    _compute_ad_post_stats,
     _run_track1_gemini_screening,
     generate_outreach_dm,
     reanalyze_single_candidate,
@@ -202,6 +205,95 @@ def test_zero_feed_or_private_blocked_in_track1():
     res2, *_ = asyncio.run(_run_track1_gemini_screening(unfetchable_profile, "클린 뷰티 브랜드 DNA"))
     assert res2.passed is False
     assert res2.is_private is True
+
+
+def test_grid_collage_and_quality_guardrails():
+    """3x3/2x2 그리드 콜라주 합성, 협찬 비율 계산, 잡 계정(REJECT)·고퀄 협찬(REVIEW_NEEDED) 가드레일 검증"""
+    from PIL import Image
+
+    # 1) 2x2 및 3x3 그리드 콜라주 합성 테스트
+    sample_imgs = []
+    for i in range(9):
+        buf = io.BytesIO()
+        Image.new("RGB", (120, 120), (i * 25, 100, 150)).save(buf, format="JPEG")
+        sample_imgs.append(buf.getvalue())
+
+    collage_9 = _build_grid_collage_b64(sample_imgs)
+    assert collage_9 and collage_9.startswith("data:image/jpeg;base64,")
+    collage_4 = _build_grid_collage_b64(sample_imgs[:4])
+    assert collage_4 and collage_4.startswith("data:image/jpeg;base64,")
+    assert _build_grid_collage_b64(sample_imgs[:2]) is None
+
+    # 2) 정량 협찬 비율 계산 테스트
+    ad_stats = _compute_ad_post_stats(
+        ["#협찬 시카 앰플 리뷰", "#제품제공 선크림 후기", "오늘 카페 나들이", "#체험단 립밤 후기"]
+    )
+    assert ad_stats["ad_count"] == 3
+    assert ad_stats["total_captions"] == 4
+    assert ad_stats["ad_ratio_pct"] == 75.0
+
+    # 3) 잡 계정(UNFOCUSED_MISC) -> 강제 REJECT (48% 이하)
+    misc_eval = schemas.InfluencerAIOutputSchema(
+        overall_match_percentage=82,
+        fit_status="APPROVE",
+        one_line_verdict="테스트 요약 문장입니다.",
+        feed_coherence="UNFOCUSED_MISC",
+        ad_saturation="MODERATE",
+        rationale_bullets=["테스트 근거"],
+        media_analysis=[
+            schemas.FrameAnalysisItem(
+                aesthetic_score=5,
+                texture_rendering="MODERATE_EDIT",
+                lifestyle_context="IRRELEVANT",
+                scene_type_kr="잡다한 일상 컷",
+            )
+        ],
+    )
+    guarded_misc = _apply_quality_and_coherence_guardrail(misc_eval, ad_stats)
+    assert guarded_misc.fit_status == "REJECT"
+    assert guarded_misc.overall_match_percentage <= 48
+
+    # 4) 고퀄리티 협찬 도배(HIGH_QUALITY_AD) -> 강제 REVIEW_NEEDED (60~74%)
+    hq_ad_eval = schemas.InfluencerAIOutputSchema(
+        overall_match_percentage=88,
+        fit_status="APPROVE",
+        one_line_verdict="협찬 비중이 높지만 결과물이 매우 우수합니다.",
+        feed_coherence="FOCUSED_NICHE",
+        ad_saturation="HIGH_QUALITY_AD",
+        rationale_bullets=["촬영 감도 우수"],
+        media_analysis=[
+            schemas.FrameAnalysisItem(
+                aesthetic_score=9,
+                texture_rendering="NATURAL_GLOW",
+                lifestyle_context="BEAUTY_HIGH_INVOLVEMENT",
+                scene_type_kr="고퀄 제품 연출 컷",
+            )
+        ],
+    )
+    guarded_hq = _apply_quality_and_coherence_guardrail(hq_ad_eval, ad_stats)
+    assert guarded_hq.fit_status == "REVIEW_NEEDED"
+    assert 60 <= guarded_hq.overall_match_percentage <= 74
+
+    # 5) 감각적인 라이프스타일(MIXED_LIFESTYLE + 적정 협찬) -> 과필터링 없이 APPROVE 유지
+    lifestyle_eval = schemas.InfluencerAIOutputSchema(
+        overall_match_percentage=84,
+        fit_status="APPROVE",
+        one_line_verdict="톤앤매너가 통일된 감각적 라이프스타일 피드입니다.",
+        feed_coherence="MIXED_LIFESTYLE",
+        ad_saturation="LOW",
+        rationale_bullets=["자연광 톤 통일"],
+        media_analysis=[
+            schemas.FrameAnalysisItem(
+                aesthetic_score=8,
+                texture_rendering="NATURAL_GLOW",
+                lifestyle_context="DAILY_CASUAL",
+                scene_type_kr="자연광 데일리 컷",
+            )
+        ],
+    )
+    guarded_life = _apply_quality_and_coherence_guardrail(lifestyle_eval, {"ad_count": 1, "total_captions": 10, "ad_ratio_pct": 10.0})
+    assert guarded_life.fit_status == "APPROVE"
+    assert guarded_life.overall_match_percentage == 84
 
 
 # ==============================================================================
