@@ -515,21 +515,9 @@ export default function AuthOnboardingPage({ onAuthSuccess }) {
                   {signupResult.signupRes.brand_dna}
                 </p>
               </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50">
-                  <div className="text-[11px] text-slate-400">비주얼 무드</div>
-                  <div className="text-xs font-bold text-brand-navy mt-1">자연광 · 여백의 미</div>
-                </div>
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50">
-                  <div className="text-[11px] text-slate-400">제품 가치</div>
-                  <div className="text-xs font-bold text-brand-navy mt-1">순한 성분 · 클린 뷰티</div>
-                </div>
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50">
-                  <div className="text-[11px] text-slate-400">커뮤니케이션 톤</div>
-                  <div className="text-xs font-bold text-brand-navy mt-1">솔직한 일상 후기</div>
-                </div>
-              </div>
+              <p className="text-xs text-slate-400">
+                추출된 브랜드 DNA는 우측 상단 <strong>브랜드 DNA</strong> 설정 메뉴에서 언제든 직접 수정하거나 재추출할 수 있습니다.
+              </p>
             </div>
 
             <div className="mt-8 flex items-center justify-between gap-3">

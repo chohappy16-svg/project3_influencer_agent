@@ -38,7 +38,7 @@ export default function WorkspaceLayout({
           <div className="p-3 rounded-xl bg-white/5 border border-white/10 mb-6">
             <div className="text-[10px] text-slate-400 font-medium">워크스페이스</div>
             <div className="text-sm font-bold text-white mt-0.5 truncate">
-              {user?.company_name || '클린뷰티 랩'}
+              {user?.company_name || '내 워크스페이스'}
             </div>
           </div>
 

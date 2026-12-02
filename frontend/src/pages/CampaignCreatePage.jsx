@@ -27,11 +27,11 @@ function parseAppealLines(appealText) {
     return found.replace(new RegExp(`^\\d+\\.\\s*${prefix}:?\\s*`), '').trim() || fallback;
   };
   return {
-    g1: extract(0, '타깃 고객', '20~35세 · 건조하고 민감한 피부'),
-    g2: extract(1, '콘텐츠 무드', '자연광, 깨끗한 배경, 피부 본연의 질감'),
-    g3: extract(2, '핵심 메시지', '수분 장벽 케어와 순한 성분 중심의 실제 사용 후기'),
-    g4: extract(3, '필수 조건', '제품 패키지 정면 노출 및 제형 컷 포함 · 공개 계정'),
-    g5: extract(4, '제외 조건', '과도한 필터 보정, 자극적 광고 전단지, 경쟁 제품 동시 협찬 제외'),
+    g1: extract(0, '타깃 고객', ''),
+    g2: extract(1, '콘텐츠 무드', ''),
+    g3: extract(2, '핵심 메시지', ''),
+    g4: extract(3, '필수 조건', ''),
+    g5: extract(4, '제외 조건', ''),
   };
 }
 
@@ -52,17 +52,11 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
   const [endDate, setEndDate] = useState(formatDateInput(defaultEnd));
 
   const parsed = parseAppealLines(template?.campaign_appeal);
-  const [g1, setG1] = useState(template ? parsed.g1 : '20~35세 · 건조하고 민감한 피부');
-  const [g2, setG2] = useState(template ? parsed.g2 : '자연광, 깨끗한 배경, 피부 본연의 질감');
-  const [g3, setG3] = useState(
-    template ? parsed.g3 : '수분 장벽 케어와 순한 성분 중심의 실제 사용 후기'
-  );
-  const [g4, setG4] = useState(
-    template ? parsed.g4 : '제품 패키지 정면 노출 및 제형 컷 포함 · 공개 계정'
-  );
-  const [g5, setG5] = useState(
-    template ? parsed.g5 : '과도한 필터 보정, 자극적 광고 전단지, 경쟁 제품 동시 협찬 제외'
-  );
+  const [g1, setG1] = useState(template ? parsed.g1 : '');
+  const [g2, setG2] = useState(template ? parsed.g2 : '');
+  const [g3, setG3] = useState(template ? parsed.g3 : '');
+  const [g4, setG4] = useState(template ? parsed.g4 : '');
+  const [g5, setG5] = useState(template ? parsed.g5 : '');
 
   useEffect(() => {
     if (template) {
@@ -355,16 +349,46 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
           <div className="pt-4 border-t border-slate-100">
             <h2 className="text-base font-bold text-brand-navy">5대 가이드라인</h2>
             <p className="text-xs text-slate-400 mt-0.5 mb-4">
-              기본값이 미리 채워져 있어 그대로 진행하거나 필요한 항목만 수정하실 수 있습니다.
+              제품과 캠페인 목표에 맞는 기준을 입력해 주세요. 입력한 항목이 AI 사전 매칭 및 사후 검수 기준으로 적용됩니다.
             </p>
 
             <div className="space-y-3">
               {[
-                { num: '01', label: '타깃 고객', val: g1, set: setG1 },
-                { num: '02', label: '콘텐츠 무드', val: g2, set: setG2 },
-                { num: '03', label: '핵심 메시지', val: g3, set: setG3 },
-                { num: '04', label: '필수 조건', val: g4, set: setG4 },
-                { num: '05', label: '제외 조건', val: g5, set: setG5 },
+                {
+                  num: '01',
+                  label: '타깃 고객',
+                  val: g1,
+                  set: setG1,
+                  placeholder: '예: 20~30대 직장인, 민감성 피부, 육아맘 등 주요 타깃층',
+                },
+                {
+                  num: '02',
+                  label: '콘텐츠 무드',
+                  val: g2,
+                  set: setG2,
+                  placeholder: '예: 자연스러운 일상 톤, 깔끔한 배경, 트렌디한 감성 등',
+                },
+                {
+                  num: '03',
+                  label: '핵심 메시지',
+                  val: g3,
+                  set: setG3,
+                  placeholder: '예: 실제 사용 전후 변화와 장점 중심의 진정성 있는 리뷰',
+                },
+                {
+                  num: '04',
+                  label: '필수 조건',
+                  val: g4,
+                  set: setG4,
+                  placeholder: '예: 제품 패키지 정면 노출, 사용 컷 포함, 공개 계정 필수',
+                },
+                {
+                  num: '05',
+                  label: '제외 조건',
+                  val: g5,
+                  set: setG5,
+                  placeholder: '예: 과도한 보정, 전단지형 광고 계정, 경쟁 제품 동시 노출 제외',
+                },
               ].map((item) => (
                 <div
                   key={item.num}
@@ -379,7 +403,8 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
                     required
                     value={item.val}
                     onChange={(e) => item.set(e.target.value)}
-                    className="flex-1 px-3 py-1.5 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:border-brand-sky"
+                    placeholder={item.placeholder}
+                    className="flex-1 px-3 py-1.5 text-sm bg-white rounded-lg border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
                   />
                 </div>
               ))}
@@ -409,7 +434,7 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
         <div className="lg:col-span-4 space-y-5">
           <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
             <div className="text-xs font-bold text-slate-400 mb-2">연결된 브랜드 DNA</div>
-            <div className="text-base font-bold text-brand-navy">{user?.company_name || '클린뷰티 랩'}</div>
+            <div className="text-base font-bold text-brand-navy">{user?.company_name || '내 워크스페이스'}</div>
             <p className="text-xs text-slate-500 mt-2 leading-relaxed">
               {user?.brand_dna_summary ||
                 '브랜드 DNA는 기본 기준으로 유지되고, 캠페인 가이드라인은 추가 조건으로 적용됩니다.'}

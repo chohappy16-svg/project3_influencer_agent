@@ -91,7 +91,7 @@ function addSevenDays(dateStr) {
 export function OperationsTabPanel({ detail, onSynced }) {
   const [negotiationStatus, setNegotiationStatus] = useState(detail.negotiation_status || 'PENDING');
   const [negotiationMemo, setNegotiationMemo] = useState(detail.negotiation_memo || '');
-  const [trackingCarrier, setTrackingCarrier] = useState(detail.tracking_carrier || 'CJ대한통운');
+  const [trackingCarrier, setTrackingCarrier] = useState(detail.tracking_carrier || '');
   const [trackingNumber, setTrackingNumber] = useState(detail.tracking_number || '');
   const [shippedAt, setShippedAt] = useState(detail.shipped_at || '');
   const [dueDate, setDueDate] = useState(detail.due_date || '');
@@ -101,7 +101,7 @@ export function OperationsTabPanel({ detail, onSynced }) {
   useEffect(() => {
     setNegotiationStatus(detail.negotiation_status || 'PENDING');
     setNegotiationMemo(detail.negotiation_memo || '');
-    setTrackingCarrier(detail.tracking_carrier || 'CJ대한통운');
+    setTrackingCarrier(detail.tracking_carrier || '');
     setTrackingNumber(detail.tracking_number || '');
     setShippedAt(detail.shipped_at || '');
     setDueDate(detail.due_date || '');
@@ -215,6 +215,7 @@ export function OperationsTabPanel({ detail, onSynced }) {
               onChange={(e) => setTrackingCarrier(e.target.value)}
               className="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-brand-navy focus:outline-none focus:border-brand-sky"
             >
+              <option value="">택배사 선택</option>
               {CARRIER_OPTIONS.map((c) => (
                 <option key={c} value={c}>
                   {c}

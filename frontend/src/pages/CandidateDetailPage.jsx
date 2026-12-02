@@ -72,9 +72,9 @@ const TEXTURE_MAP = {
 };
 
 const LIFESTYLE_MAP = {
-  BEAUTY_HIGH_INVOLVEMENT: '뷰티 고관여 일상',
+  BEAUTY_HIGH_INVOLVEMENT: '카테고리 고관여 일상',
   DAILY_CASUAL: '자연스러운 일상',
-  IRRELEVANT: '뷰티 무관 콘텐츠',
+  IRRELEVANT: '캠페인 무관 콘텐츠',
   UNANALYZABLE: '판독 불가',
 };
 
@@ -314,7 +314,7 @@ export default function CandidateDetailPage({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-7">
           <div className="mb-5">
-            <h2 className="text-base font-bold text-brand-navy">뷰티·라이프스타일 프로필</h2>
+            <h2 className="text-base font-bold text-brand-navy">크리에이터 프로필 특성</h2>
             <p className="text-xs text-slate-400 mt-0.5">
               게시물에서 근거가 확인되지 않은 항목은 추측하지 않고 &lsquo;확인되지 않음&rsquo;으로 표기합니다.
             </p>

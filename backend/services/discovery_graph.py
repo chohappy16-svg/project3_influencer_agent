@@ -315,11 +315,12 @@ async def _expand_queries_with_llm(
         except Exception:
             pass
 
-    # 안전한 키워드 확장 폴백
+    # 안전한 키워드 확장 폴백 (입력 키워드 중심, 특정 도메인 하드코딩 배제)
+    base = (seed_keyword or "").strip() or "라이프스타일"
     fallback_sets = [
-        [f"{seed_keyword} 스킨케어 코덕 인스타그램", f"{seed_keyword} 뷰티 크리에이터 리뷰"],
-        [f"클린뷰티 데일리 메이크업 인플루언서", f"민감성 피부 스킨케어 루틴 인스타그램"],
-        [f"뷰티 체험단 협찬 인스타 크리에이터", f"화장품 솔직후기 뷰티 블로거 인스타그램"],
+        [f"{base} 인플루언서 인스타그램", f"{base} 크리에이터 리뷰"],
+        [f"{base} 추천 후기 인스타그램", f"{base} 데일리 크리에이터"],
+        [f"{base} 체험단 리뷰 인스타", f"{base} 솔직후기 인플루언서"],
     ]
     idx = min(max(0, iteration - 2), len(fallback_sets) - 1)
     return fallback_sets[idx]
@@ -331,12 +332,12 @@ async def _expand_queries_with_llm(
 async def query_planner_node(state: DiscoveryState) -> Dict[str, Any]:
     """Node 1: 라운드별 검색 쿼리 생성 (1라운드: 직관 검색 / 2라운드+: 연관 키워드 자동 확장)"""
     next_iter = state["iteration"] + 1
-    seed = state["seed_keyword"].strip() or "스킨케어 뷰티"
+    seed = state["seed_keyword"].strip() or "라이프스타일"
     used = list(state.get("used_queries") or [])
 
     if next_iter == 1:
         queries = [
-            f"{seed} 뷰티 인플루언서 인스타그램",
+            f"{seed} 인플루언서 인스타그램",
             f"{seed} 리뷰 크리에이터 인스타그램",
         ]
     else:

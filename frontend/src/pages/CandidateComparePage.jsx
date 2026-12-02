@@ -281,7 +281,7 @@ export default function CandidateComparePage({
 
           {/* Section Banner: UNKNOWN Notice */}
           <div className="px-6 py-2.5 bg-sky-50/70 border-y border-sky-100 flex items-center gap-6 text-xs">
-            <span className="font-bold text-brand-navy">뷰티·라이프스타일 프로필</span>
+            <span className="font-bold text-brand-navy">크리에이터 프로필 특성</span>
             <span className="text-slate-500">
               미확인 정보는 UNKNOWN으로 표시하며, &lsquo;없음&rsquo;이나 &lsquo;0원 시딩&rsquo;으로 간주하지 않습니다.
             </span>

@@ -829,36 +829,30 @@ async def _run_track2_gpt4o_evaluation(
                 return _build_safety_refusal_eval(str(exc)), p_tok, c_tok, usd, krw, round(time.perf_counter() - start_t, 3)
             pass
 
-    # OpenAI 호출 불가/타임아웃 시 안전 폴백 (Structured Output 규격 유지 + UNKNOWN 통제)
-    is_high_fit = profile.get("followers_count", 0) >= 15000
+    # OpenAI 호출 불가/타임아웃 시 정직한 보류(DATA_INSUFFICIENT) 반환 (가짜 칭찬·도메인 하드코딩 방지)
     fallback_eval = schemas.InfluencerAIOutputSchema(
-        overall_match_percentage=86 if is_high_fit else 74,
-        fit_status="APPROVE" if is_high_fit else "CREATIVE_EXCEPTION",
-        one_line_verdict=(
-            "클린 뷰티 무드와 자연광 일상 톤이 브랜드 DNA와 높은 시너지를 보입니다."
-            if is_high_fit
-            else "자연스러운 일상 감성이 우수하나 제품 제형 컷 가이드라인 조율이 권장됩니다."
-        ),
+        overall_match_percentage=0,
+        fit_status="DATA_INSUFFICIENT",
+        one_line_verdict="AI 정밀 분석 응답 지연으로 자동 판정을 보류했습니다. 잠시 후 재시도하거나 계정을 직접 확인해 주세요.",
         skin_type="UNKNOWN",
         family_pet_exposure="UNKNOWN",
-        communication_authenticity="HIGH" if is_high_fit else "MEDIUM",
-        expected_collisions=[] if is_high_fit else ["제품 패키지 정면 노출 컷 조율 필요"],
+        communication_authenticity="UNKNOWN",
+        expected_collisions=["AI 정밀 분석 API 일시 오류로 수동 확인 필요"],
         rationale_bullets=[
-            "자연광 기반의 차분한 톤앤매너가 브랜드 페르소나 DNA와 조화롭게 일치함.",
-            "캡션 내 과도한 광고성 어조가 배제되어 팔로워 신뢰도 유지에 유리함.",
-            "피부 타입 및 가족/반려동물 정보는 피드에서 직접 확인되지 않아 UNKNOWN 처리함.",
+            "일시적인 AI 분석 API 연결 오류 또는 타임아웃으로 정밀 평가를 완료하지 못했습니다.",
+            "잘못된 매칭 점수를 방지하기 위해 임의 추측 없이 판독 보류(DATA_INSUFFICIENT) 처리했습니다.",
         ],
         media_analysis=[
             schemas.FrameAnalysisItem(
-                aesthetic_score=8 if is_high_fit else 7,
-                texture_rendering="NATURAL_GLOW",
-                lifestyle_context="BEAUTY_HIGH_INVOLVEMENT" if is_high_fit else "DAILY_CASUAL",
-                scene_type_kr="자연광 데일리 무드 컷",
+                aesthetic_score=1,
+                texture_rendering="UNANALYZABLE",
+                lifestyle_context="UNANALYZABLE",
+                scene_type_kr="AI 응답 지연 (판독 보류)",
             )
         ],
     )
-    p_tok, c_tok = 1650, 420
-    usd, krw = _calc_cost_krw("gpt4o", p_tok, c_tok)
+    p_tok, c_tok = 0, 0
+    usd, krw = 0.0, 0.0
     return fallback_eval, p_tok, c_tok, usd, krw, round(time.perf_counter() - start_t, 3)
 
 

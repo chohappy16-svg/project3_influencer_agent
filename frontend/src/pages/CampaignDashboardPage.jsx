@@ -384,7 +384,7 @@ export default function CampaignDashboardPage({
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-bold text-slate-600 truncate">{camp.title}</div>
                         <div className="text-xs text-slate-400 mt-0.5 truncate flex items-center gap-2">
-                          <span className="truncate">{camp.product_name || '스킨케어 제품'}</span>
+                          <span className="truncate">{camp.product_name || '제품명 미지정'}</span>
                           <span className="shrink-0">·</span>
                           <span className="shrink-0 whitespace-nowrap">후보 {camp.total_candidates || 0}명</span>
                           <span className="shrink-0">·</span>
@@ -441,7 +441,7 @@ export default function CampaignDashboardPage({
                         </div>
                         <div className="text-xs text-slate-400 mt-0.5 truncate flex items-center gap-2">
                           <span className="truncate font-medium text-slate-500">
-                            {camp.product_name || '스킨케어 제품'}
+                            {camp.product_name || '제품명 미지정'}
                           </span>
                           {camp.product_url && (
                             <a
@@ -578,7 +578,7 @@ export default function CampaignDashboardPage({
 
             <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-xs text-slate-600 leading-relaxed">
               {user?.brand_dna_summary ||
-                '따뜻한 자연광과 깨끗한 피부결·일상 여백의 미를 지향하는 클린 라이프스타일 브랜드 페르소나입니다.'}
+                '등록된 브랜드 DNA가 없습니다. 아래 버튼에서 브랜드 기준을 입력하거나 URL로 자동 추출해 주세요.'}
             </div>
 
             <button

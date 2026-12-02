@@ -400,7 +400,7 @@ async def upload_and_analyze_candidates(
     instagram_ids = unique_new_ids
 
     # 유저의 브랜드 DNA 텍스트 조회
-    brand_dna_text = "따뜻한 자연광과 깨끗한 피부결·일상 여백의 미를 지향하는 클린 라이프스타일 브랜드"
+    brand_dna_text = "등록된 브랜드 DNA 없음 (캠페인 5대 가이드라인을 기준으로 평가)"
     if campaign.brand_dna_id:
         dna_row = db.query(models.BrandDNA).filter(models.BrandDNA.id == campaign.brand_dna_id).first()
         if dna_row:
@@ -874,7 +874,7 @@ async def analyze_discovered_influencers(
             detail=f"선택하신 {len(cleaned_ids)}명이 이미 이 캠페인에 등록되어 있습니다.",
         )
 
-    brand_dna_text = "따뜻한 자연광과 깨끗한 피부결·일상 여백의 미를 지향하는 클린 라이프스타일 브랜드"
+    brand_dna_text = "등록된 브랜드 DNA 없음 (캠페인 5대 가이드라인을 기준으로 평가)"
     if campaign.brand_dna_id:
         dna_row = db.query(models.BrandDNA).filter(models.BrandDNA.id == campaign.brand_dna_id).first()
         if dna_row:

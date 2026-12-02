@@ -97,11 +97,11 @@ async def extract_brand_dna_from_url(url: str) -> str:
         except Exception:
             pass
 
-    # 3순위: API 호출 불가 시 안전 기본값 반환 (회원가입이 절대 실패하지 않도록 방어)
+    # 3순위: API 호출 불가 시 중립 안내 문구 반환 (회원가입이 절대 실패하지 않도록 방어)
     domain = urlparse(url).netloc or url
     return (
-        f"[{domain}] 인위적 조명과 과도한 광고 느낌을 배제하고, 따뜻한 자연광과 깨끗한 피부결·일상 여백의 미를 "
-        "지향하는 클린 라이프스타일 브랜드 페르소나입니다."
+        f"[{domain}] 웹사이트 자동 분석을 완료하지 못했습니다. "
+        "브랜드 DNA 설정에서 브랜드의 핵심 무드와 타깃 고객을 직접 입력해 주세요."
     )
 
 
@@ -202,11 +202,7 @@ async def update_brand_dna(
     else:
         final_dna_text = (req.full_dna_text or "").strip()
         if not final_dna_text:
-            final_dna_text = (
-                latest_dna.full_dna_text
-                if latest_dna
-                else "따뜻한 자연광과 깨끗한 피부결·일상 여백의 미를 지향하는 클린 라이프스타일 브랜드 페르소나입니다."
-            )
+            final_dna_text = latest_dna.full_dna_text if latest_dna else ""
 
     brand_title = current_user.company_name or (urlparse(req.brand_url).netloc or "My Brand")
 
