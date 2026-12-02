@@ -1038,6 +1038,10 @@ def get_campaign_results(
             thumbs = json.loads(r.thumbnails_json) if r.thumbnails_json else []
         except Exception:
             thumbs = []
+        try:
+            f_report = json.loads(r.fulfillment_report) if getattr(r, "fulfillment_report", None) else None
+        except Exception:
+            f_report = None
         items.append(
             schemas.InfluencerResultItem(
                 id=r.id,
@@ -1059,6 +1063,15 @@ def get_campaign_results(
                 one_line_verdict=r.one_line_verdict,
                 rationale_bullets=bullets,
                 thumbnails=thumbs,
+                negotiation_status=getattr(r, "negotiation_status", None) or "PENDING",
+                negotiation_memo=getattr(r, "negotiation_memo", None),
+                tracking_carrier=getattr(r, "tracking_carrier", None),
+                tracking_number=getattr(r, "tracking_number", None),
+                shipped_at=getattr(r, "shipped_at", None),
+                due_date=getattr(r, "due_date", None),
+                submitted_post_url=getattr(r, "submitted_post_url", None),
+                fulfillment_report=f_report,
+                is_human_confirmed=bool(getattr(r, "is_human_confirmed", False)),
             )
         )
     return items
@@ -1115,6 +1128,10 @@ def compare_candidates(
             thumbs = json.loads(r.thumbnails_json) if r.thumbnails_json else []
         except Exception:
             thumbs = []
+        try:
+            f_report = json.loads(r.fulfillment_report) if getattr(r, "fulfillment_report", None) else None
+        except Exception:
+            f_report = None
 
         candidates.append(
             schemas.CompareCandidateItem(
@@ -1138,6 +1155,15 @@ def compare_candidates(
                 rationale_bullets=bullets,
                 media_analysis=media_list,
                 thumbnails=thumbs,
+                negotiation_status=getattr(r, "negotiation_status", None) or "PENDING",
+                negotiation_memo=getattr(r, "negotiation_memo", None),
+                tracking_carrier=getattr(r, "tracking_carrier", None),
+                tracking_number=getattr(r, "tracking_number", None),
+                shipped_at=getattr(r, "shipped_at", None),
+                due_date=getattr(r, "due_date", None),
+                submitted_post_url=getattr(r, "submitted_post_url", None),
+                fulfillment_report=f_report,
+                is_human_confirmed=bool(getattr(r, "is_human_confirmed", False)),
             )
         )
 

@@ -229,6 +229,16 @@ class InfluencerResultItem(BaseModel):
     rationale_bullets: List[str] = Field(default_factory=list)
     thumbnails: List[str] = Field(default_factory=list)
     track_stage_completed: Optional[str] = None
+    # Step 3: E2E 사후 관리 필드
+    negotiation_status: str = "PENDING"
+    negotiation_memo: Optional[str] = None
+    tracking_carrier: Optional[str] = None
+    tracking_number: Optional[str] = None
+    shipped_at: Optional[str] = None
+    due_date: Optional[str] = None
+    submitted_post_url: Optional[str] = None
+    fulfillment_report: Optional[dict] = None
+    is_human_confirmed: bool = False
 
     class Config:
         from_attributes = True
@@ -283,6 +293,15 @@ class CompareCandidateItem(BaseModel):
     rationale_bullets: List[str] = Field(default_factory=list)
     media_analysis: List[dict] = Field(default_factory=list)
     thumbnails: List[str] = Field(default_factory=list)
+    negotiation_status: str = "PENDING"
+    negotiation_memo: Optional[str] = None
+    tracking_carrier: Optional[str] = None
+    tracking_number: Optional[str] = None
+    shipped_at: Optional[str] = None
+    due_date: Optional[str] = None
+    submitted_post_url: Optional[str] = None
+    fulfillment_report: Optional[dict] = None
+    is_human_confirmed: bool = False
 
 
 class CompareResponse(BaseModel):
@@ -420,3 +439,76 @@ class DiscoveryResponse(BaseModel):
 
 class DiscoveryAnalyzeRequest(BaseModel):
     instagram_ids: List[str] = Field(..., min_length=1, max_length=50, description="정밀 분석할 발굴 인스타 ID 목록")
+
+
+# ==============================================================================
+# 7. Phase 2 Step 3: E2E 사후 관리 (섭외 · 배송 · 일정 · 사후 콘텐츠 검수) 스키마
+# ==============================================================================
+class GuidelineComplianceItem(BaseModel):
+    rule_name: str = Field(..., description="캠페인 5대 가이드라인 또는 공정위 표기 항목")
+    is_passed: bool = Field(..., description="이행 여부")
+    evidence: str = Field(..., description="게시물 이미지·캡션에서 확인된 구체적 근거")
+
+
+class MarketingQualityScore(BaseModel):
+    hook_3sec_score: int = Field(..., ge=0, le=100, description="3초 룰 (첫 컷 시인성·후킹력)")
+    pas_story_score: int = Field(..., ge=0, le=100, description="PAS 법칙 (고민-공감-해결책 스토리텔링)")
+    cta_conversion_score: int = Field(..., ge=0, le=100, description="CTA 및 구매·저장 유도력")
+    re_collaboration_grade: Literal["S", "A", "B", "C"] = Field(..., description="재협찬 추천 등급")
+    marketing_comment: str = Field(..., description="팀장 보고서용 1줄 마케팅 퀄리티 총평")
+
+
+class FulfillmentReportSchema(BaseModel):
+    overall_status: Literal["PASS", "REVISION_NEEDED", "FAIL"]
+    compliance_items: List[GuidelineComplianceItem] = Field(..., min_length=1)
+    quality: MarketingQualityScore
+    revision_dm_draft: str = Field(..., description="누락 항목 수정 요청 멘트 (통과 시 감사 멘트)")
+
+
+class OperationsUpdateRequest(BaseModel):
+    negotiation_status: Optional[Literal["PENDING", "NEGOTIATING", "ACCEPTED", "REJECTED"]] = None
+    negotiation_memo: Optional[str] = None
+    tracking_carrier: Optional[str] = None
+    tracking_number: Optional[str] = None
+    shipped_at: Optional[str] = Field(default=None, description="발송일 (YYYY-MM-DD)")
+    due_date: Optional[str] = Field(default=None, description="마감일 (YYYY-MM-DD). 미입력 시 shipped_at + 7일 자동 계산")
+    submitted_post_url: Optional[str] = None
+
+
+class OperationsResponse(BaseModel):
+    message: str
+    result_id: int
+    instagram_id: str
+    negotiation_status: str
+    negotiation_memo: Optional[str] = None
+    tracking_carrier: Optional[str] = None
+    tracking_number: Optional[str] = None
+    shipped_at: Optional[str] = None
+    due_date: Optional[str] = None
+    submitted_post_url: Optional[str] = None
+    is_human_confirmed: bool = False
+
+
+class FulfillmentCheckRequest(BaseModel):
+    submitted_post_url: Optional[str] = Field(default=None, description="인플루언서가 업로드한 피드/릴스 URL")
+    manual_caption: Optional[str] = Field(default=None, description="인스타 접근 제한 시 보완용 게시물 캡션 (선택)")
+
+
+class FulfillmentCheckResponse(BaseModel):
+    message: str
+    result_id: int
+    instagram_id: str
+    submitted_post_url: Optional[str] = None
+    report: FulfillmentReportSchema
+    is_human_confirmed: bool
+
+
+class HumanConfirmRequest(BaseModel):
+    is_human_confirmed: bool = Field(..., description="마케터 최종 검수 승인 여부")
+
+
+class HumanConfirmResponse(BaseModel):
+    message: str
+    result_id: int
+    instagram_id: str
+    is_human_confirmed: bool

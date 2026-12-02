@@ -133,6 +133,18 @@ class InfluencerResult(Base):
     rationale_json = Column(Text, nullable=True)              # 판정 근거 불릿 포인트 JSON
     media_analysis_json = Column(Text, nullable=True)         # 피드별 분석 결과 JSON
     thumbnails_json = Column(Text, nullable=True)             # 최근 피드 썸네일 이미지 목록 JSON
+
+    # [Phase 2 Step 3] E2E 사후 관리 (섭외 협상 · 배송 · 일정 · 사후 콘텐츠 검수)
+    negotiation_status = Column(String(30), default="PENDING", index=True)  # PENDING | NEGOTIATING | ACCEPTED | REJECTED
+    negotiation_memo = Column(Text, nullable=True)                          # 원고료·제품 추가 조건 협상 메모
+    tracking_carrier = Column(String(50), nullable=True)                    # 택배사명 (CJ대한통운, 우체국택배 등)
+    tracking_number = Column(String(50), nullable=True)                     # 운송장 번호
+    shipped_at = Column(String(20), nullable=True)                          # 실제 발송일 (YYYY-MM-DD)
+    due_date = Column(String(20), nullable=True)                            # 업로드 마감 예정일 (YYYY-MM-DD)
+    submitted_post_url = Column(String(500), nullable=True)                 # 업로드 완료 게시물 URL
+    fulfillment_report = Column(Text, nullable=True)                        # AI 사후 검수 리포트 JSON
+    is_human_confirmed = Column(Boolean, default=False)                     # 마케터 최종 검수 승인 여부
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     campaign = relationship("Campaign", back_populates="influencer_results")
