@@ -61,6 +61,7 @@ export default function CampaignResultsPage({
   onOpenDetail,
 }) {
   const [statusTab, setStatusTab] = useState('ALL');
+  const [sortBy, setSortBy] = useState('latest'); // 'latest' | 'match'
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [exporting, setExporting] = useState(false);
@@ -181,7 +182,17 @@ export default function CampaignResultsPage({
     return 0;
   };
 
+  // 신규 업로드 또는 자동 발굴 완료 시 최신 등록 후보가 바로 보이도록 자동 최신순 복귀
+  useEffect(() => {
+    if (uploadSummary) {
+      setSortBy('latest');
+    }
+  }, [uploadSummary]);
+
   const sortedResults = [...results].sort((a, b) => {
+    if (sortBy === 'latest') {
+      return (b.id || 0) - (a.id || 0);
+    }
     const rankDiff = getPriorityRank(a) - getPriorityRank(b);
     if (rankDiff !== 0) return rankDiff;
     return (b.overall_match_percentage || 0) - (a.overall_match_percentage || 0);
@@ -347,7 +358,9 @@ export default function CampaignResultsPage({
             </span>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            브랜드 DNA와 캠페인 가이드라인을 바탕으로 매칭률이 높은 순서로 정렬했습니다.
+            {sortBy === 'latest'
+              ? '최근 추가된 후보(수기·파일·자동 발굴)가 최신순으로 상단에 표시됩니다.'
+              : '브랜드 DNA와 캠페인 가이드라인을 바탕으로 매칭률이 높은 순서로 정렬했습니다.'}
           </p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -556,15 +569,43 @@ export default function CampaignResultsPage({
             ))}
           </div>
 
-          <div className="relative w-64">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="사용자명 검색"
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
-            />
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* 정렬 전환 토글: 기본 최신순 | 매칭률순 */}
+            <div className="inline-flex p-0.5 rounded-xl bg-slate-100 border border-slate-200/80 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setSortBy('latest')}
+                className={`px-2.5 py-1.5 rounded-lg transition whitespace-nowrap ${
+                  sortBy === 'latest'
+                    ? 'bg-white text-brand-navy shadow-xs'
+                    : 'text-slate-500 hover:text-brand-navy'
+                }`}
+              >
+                최신순
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortBy('match')}
+                className={`px-2.5 py-1.5 rounded-lg transition whitespace-nowrap ${
+                  sortBy === 'match'
+                    ? 'bg-white text-brand-navy shadow-xs'
+                    : 'text-slate-500 hover:text-brand-navy'
+                }`}
+              >
+                매칭률순
+              </button>
+            </div>
+
+            <div className="relative w-56 sm:w-64">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="사용자명 검색"
+                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
+              />
+            </div>
           </div>
         </div>
 
