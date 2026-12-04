@@ -1,0 +1,3 @@
+# InfluenceOps Offline LLM Evaluation Requirements (Local / CI Only)
+# NOTE: EC2 운영 컨테이너(908MB RAM / 1.2GB 디스크) 보호를 위해 backend/requirements.txt와 분리
+deepeval>=2.0.0
