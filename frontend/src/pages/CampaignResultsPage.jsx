@@ -616,7 +616,195 @@ export default function CampaignResultsPage({
         ) : filtered.length === 0 ? (
           <div className="py-16 text-center text-sm text-slate-400">해당 조건에 맞는 후보가 없습니다.</div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile Vertical Card List (Zero Horizontal Swipe) */}
+            <div className="md:hidden">
+              <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <button
+                  type="button"
+                  onClick={toggleSelectAll}
+                  className="inline-flex items-center gap-1.5 font-semibold text-slate-600"
+                >
+                  {isAllFilteredSelected ? (
+                    <CheckSquare className="w-4 h-4 text-brand-sky" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-400" />
+                  )}
+                  전체 선택 ({selectedIds.length}/{filtered.length})
+                </button>
+                <span>카드 클릭 시 상세 분석</span>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {filtered.map((r) => {
+                  const isSelected = selectedIds.includes(r.id);
+                  const thumb = r.thumbnails && r.thumbnails.length > 0 ? r.thumbnails[0] : null;
+                  const igUrl = `https://www.instagram.com/${r.instagram_id}/`;
+                  const isNonViable = getPriorityRank(r) === 2;
+
+                  return (
+                    <div
+                      key={`m-${r.id}`}
+                      onClick={() => onOpenDetail && onOpenDetail(r)}
+                      className={`p-4 space-y-3 transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-sky-50/50'
+                          : isNonViable
+                          ? 'bg-slate-50/70 opacity-65'
+                          : 'bg-white active:bg-slate-50'
+                      }`}
+                    >
+                      {/* Top Row: Checkbox + Avatar + Handle + Match% */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleSelect(r.id);
+                            }}
+                            className="mt-1 text-slate-400 hover:text-brand-navy shrink-0"
+                          >
+                            {isSelected ? (
+                              <CheckSquare className="w-4 h-4 text-brand-sky" />
+                            ) : (
+                              <Square className="w-4 h-4" />
+                            )}
+                          </button>
+                          <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0 flex items-center justify-center">
+                            {thumb ? (
+                              <img
+                                src={thumb}
+                                alt={r.instagram_id}
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                              />
+                            ) : (
+                              <span className="text-xs font-bold text-slate-500">
+                                {r.instagram_id.slice(0, 2).toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-bold text-brand-navy truncate">
+                                @{r.instagram_id}
+                              </span>
+                              <ApprovalStateBadge state={r.approval_state} />
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                              {r.full_name || r.influencer_tier} · 팔로워 {formatFollowers(r.followers_count)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                          <span
+                            className={`text-base font-extrabold leading-none ${
+                              r.overall_match_percentage >= 80
+                                ? 'text-brand-mint'
+                                : r.overall_match_percentage >= 60
+                                ? 'text-brand-orange'
+                                : 'text-brand-slate'
+                            }`}
+                          >
+                            {r.overall_match_percentage > 0 ? `${r.overall_match_percentage}%` : '—'}
+                          </span>
+                          <FitStatusBadge status={r.fit_status} tooltipText={r.one_line_verdict} />
+                        </div>
+                      </div>
+
+                      {/* Middle Row: Format + Fee + Step 3 Badges */}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {!isNonViable && r.primary_format !== 'UNKNOWN' && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-bold ${
+                              r.primary_format === 'REELS'
+                                ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                : r.primary_format === 'HYBRID'
+                                ? 'bg-teal-50 text-teal-700 border-teal-200'
+                                : 'bg-sky-50 text-sky-700 border-sky-200'
+                            }`}
+                          >
+                            {r.primary_format === 'REELS'
+                              ? '🎬 릴스 특화'
+                              : r.primary_format === 'HYBRID'
+                              ? '🎬+📷 릴스·피드 병행'
+                              : '📷 이미지 특화'}
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-brand-navy font-semibold">
+                          {r.recommended_fee || '확인 필요'}
+                        </span>
+                        <NegotiationBadge status={r.negotiation_status} />
+                        <DueDateBadge dueDate={r.due_date} isHumanConfirmed={r.is_human_confirmed} />
+                      </div>
+
+                      {/* AI Verdict Summary */}
+                      {r.one_line_verdict && (
+                        <p className="text-xs text-slate-600 leading-relaxed bg-slate-50/80 border border-slate-100 rounded-xl px-3 py-2 line-clamp-2">
+                          {r.one_line_verdict}
+                        </p>
+                      )}
+
+                      {/* Bottom Action Bar */}
+                      <div
+                        className="flex items-center gap-1.5 pt-0.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onOpenDetail && onOpenDetail(r)}
+                          className="flex-1 py-2 px-2.5 rounded-xl bg-sky-50 text-brand-sky hover:bg-brand-sky hover:text-white text-xs font-bold text-center transition"
+                        >
+                          상세 분석
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDmTarget(r)}
+                          className="flex-1 py-2 px-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-600 hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1 transition"
+                        >
+                          <Mail className="w-3.5 h-3.5 shrink-0" /> DM
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleCompareId(r.id)}
+                          className={`py-2 px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 border transition ${
+                            compareIds.includes(r.id)
+                              ? 'bg-brand-navy text-white border-brand-navy'
+                              : 'bg-white text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          <Scale className="w-3.5 h-3.5 shrink-0" />
+                          {compareIds.includes(r.id) ? '비교중' : '비교'}
+                        </button>
+                        <a
+                          href={igUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="인스타그램 열기"
+                          className="p-2 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-brand-navy"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteSingle(e, r)}
+                          title="후보 삭제"
+                          className="p-2 rounded-xl border border-slate-200 bg-white text-slate-400 hover:text-rose-500 hover:border-rose-200"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 bg-slate-50/60">
@@ -863,6 +1051,7 @@ export default function CampaignResultsPage({
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/40 flex flex-wrap items-center justify-between text-[11px] text-slate-400">
@@ -875,7 +1064,7 @@ export default function CampaignResultsPage({
 
       {/* Pure Batch Approval Floating Bar (Bottom-Center) */}
       {selectedIds.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 bg-brand-navy text-white px-5 py-3 rounded-2xl shadow-2xl flex flex-wrap items-center gap-3 border border-slate-700">
+        <div className="fixed bottom-4 left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:bottom-6 z-30 bg-brand-navy text-white px-4 sm:px-5 py-3 rounded-2xl shadow-2xl flex flex-wrap items-center justify-between sm:justify-start gap-2.5 sm:gap-3 border border-slate-700">
           <div className="flex items-center gap-2 pr-2 border-r border-slate-700">
             <span className="text-xs font-semibold">
               <strong className="text-brand-sky">{selectedIds.length}명</strong> 선택됨

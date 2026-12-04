@@ -159,7 +159,77 @@ export default function ApprovedCandidatesPage({ user, campaigns, onSelectDetail
             아직 내부 선정된 인플루언서가 없습니다. 결과 또는 비교 뷰에서 후보를 선정해 주세요.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile Vertical Card List (Zero Horizontal Swipe) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filtered.map((item) => (
+                <div
+                  key={`m-${item.id}`}
+                  onClick={() => onSelectDetail && onSelectDetail(item.campaign_obj, item)}
+                  className="p-4 space-y-2.5 bg-white active:bg-emerald-50/40 transition cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-brand-navy flex items-center gap-1.5">
+                        <span className="truncate">@{item.instagram_id}</span>
+                        <a
+                          href={`https://www.instagram.com/${item.instagram_id}/`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-slate-400 hover:text-brand-sky shrink-0"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                        {item.campaign_title}
+                      </div>
+                    </div>
+                    <span className="text-base font-extrabold text-brand-mint shrink-0">
+                      {item.overall_match_percentage}%
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-brand-navy font-semibold">
+                      {item.recommended_fee}
+                    </span>
+                    <NegotiationBadge status={item.negotiation_status} />
+                    <DueDateBadge
+                      dueDate={item.due_date}
+                      isHumanConfirmed={item.is_human_confirmed}
+                    />
+                    {(!item.negotiation_status || item.negotiation_status === 'PENDING') &&
+                      !item.due_date &&
+                      !item.is_human_confirmed && (
+                        <span className="text-slate-400">진행 대기</span>
+                      )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="inline-flex px-2.5 py-1 rounded-md bg-emerald-50 text-brand-mint text-[11px] font-bold border border-emerald-200">
+                      선정 완료
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={cancelingId === item.id}
+                        onClick={(e) => handleCancelApproval(e, item)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-red-50 hover:text-red-600 text-[11px] font-semibold transition disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        {cancelingId === item.id ? '취소 중' : '선정 취소'}
+                      </button>
+                      <span className="text-[11px] font-bold text-brand-sky">상세 관리 →</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 bg-slate-50/60">
@@ -238,6 +308,7 @@ export default function ApprovedCandidatesPage({ user, campaigns, onSelectDetail
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>
