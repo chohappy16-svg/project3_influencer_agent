@@ -38,7 +38,7 @@ export default function AccountSettingsPage({ user, onGoToDna, onLogout }) {
               {(user?.company_name || 'I')[0]}
             </div>
             <div>
-              <h2 className="text-base font-bold text-brand-navy">{user?.company_name || '클린뷰티 랩'}</h2>
+              <h2 className="text-base font-bold text-brand-navy">{user?.company_name || '내 워크스페이스'}</h2>
               <p className="text-xs text-slate-500">{user?.email}</p>
             </div>
           </div>

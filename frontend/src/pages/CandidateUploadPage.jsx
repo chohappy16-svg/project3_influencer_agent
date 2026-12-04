@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Upload, Check, FileText, Download, ArrowRight, ArrowLeft, AlertCircle, Edit3, X, Sparkles } from 'lucide-react';
+import { Upload, Check, FileText, Download, ArrowRight, ArrowLeft, AlertCircle, Edit3, X, Sparkles, Loader2, FileSpreadsheet } from 'lucide-react';
 import { campaignsApi } from '../api/client';
+import DiscoveryModal from '../components/DiscoveryModal';
 
 const HEADER_TOKENS = new Set(['instagram_id', 'id', 'username', 'handle', '인스타아이디', '아이디', '계정']);
 
@@ -50,6 +51,7 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
   const [progress, setProgress] = useState(18);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
+  const [showDiscoveryModal, setShowDiscoveryModal] = useState(false);
 
   const currentTip = useMemo(() => {
     const matched = LOADING_STEPS.filter((s) => elapsedSec >= s.afterSec);
@@ -61,8 +63,9 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
     [manualText]
   );
 
+  const isExcelFile = Boolean(file && /\.(xlsx|xlsm|xltx)$/i.test(file.name));
   const activeIds = inputMode === 'file' ? previewIds : manualIds;
-  const canStartAnalysis = inputMode === 'file' ? Boolean(file && previewIds.length > 0) : manualIds.length > 0;
+  const canStartAnalysis = inputMode === 'file' ? Boolean(file && (isExcelFile || previewIds.length > 0)) : manualIds.length > 0;
 
   // 비동기 분석 프로그레스 및 경과 시간 타이머(1초 단위)
   useEffect(() => {
@@ -90,6 +93,11 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
     if (!selected) return;
     setErrorMsg('');
     setFile(selected);
+    if (/\.(xlsx|xlsm|xltx)$/i.test(selected.name)) {
+      setPreviewIds([]);
+      setDupCount(0);
+      return;
+    }
     const text = await selected.text();
     const { clean, dups } = parseCandidateHandles(text);
     setPreviewIds(clean);
@@ -129,7 +137,7 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
         const csvContent = 'instagram_id\n' + manualIds.join('\n') + '\n';
         uploadTarget = new File([csvContent], 'manual_candidates.csv', { type: 'text/csv' });
       }
-      const res = await campaignsApi.upload(campaign.id, uploadTarget);
+      const res = await campaignsApi.uploadCandidateFile(campaign.id, uploadTarget);
       setProgress(100);
       setTimeout(() => {
         onAnalysisComplete(res);
@@ -151,9 +159,12 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-brand-navy">후보를 꼼꼼하게 분석하고 있어요</h1>
+            <h1 className="text-2xl font-bold text-brand-navy flex items-center gap-2.5">
+              <Loader2 className="w-6 h-6 text-brand-sky animate-spin shrink-0" />
+              AI 투트랙 병렬 분석 중입니다...
+            </h1>
             <p className="text-sm text-slate-500 mt-1">
-              {campaign.title} / 인스타그램 후보 {activeIds.length}명
+              {campaign.title} / {isExcelFile ? `엑셀 파일(${file.name})` : `인스타그램 후보 ${activeIds.length}명`}
             </p>
           </div>
         </div>
@@ -161,12 +172,14 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
         <div className="bg-white rounded-2xl border border-slate-200/80 p-7">
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-bold text-brand-navy">전체 분석 진행률</span>
-            <span className="text-xs text-slate-400">후보 프로필 및 콘텐츠 정밀 분석 중...</span>
+            <span className="text-xs text-slate-400">AI 투트랙 병렬 분석 중입니다...</span>
           </div>
           <div className="flex items-baseline gap-3 mb-3">
             <span className="text-3xl font-extrabold text-brand-navy">{progress}%</span>
             <span className="text-xs text-slate-500">
-              {activeIds.length}명의 프로필과 최근 게시물을 분석하고 있습니다
+              {isExcelFile
+                ? '엑셀 파일에서 계정을 자동 추출하여 최근 게시물을 병렬 분석하고 있습니다'
+                : `${activeIds.length}명의 프로필과 최근 게시물을 병렬 분석하고 있습니다`}
             </span>
           </div>
           <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
@@ -246,16 +259,25 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
   // [화면 2] 후보 목록 등록 화면 (파일 업로드 또는 직접 수기 입력)
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-brand-navy">후보 업로드</h1>
           <p className="text-sm text-slate-500 mt-1">
-            분석할 인플루언서 목록을 등록해 주세요. 최대 50명까지 한 번에 분석합니다.
+            분석할 인플루언서 목록을 등록하거나, AI 자동 발굴 에이전트로 새 크리에이터를 찾아보세요.
           </p>
         </div>
-        <button onClick={onBack} className="text-xs font-semibold text-slate-500 hover:text-brand-navy">
-          캠페인 목록으로 돌아가기
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setShowDiscoveryModal(true)}
+            className="px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-700 inline-flex items-center gap-1.5 transition"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> AI 후보 자동 발굴
+          </button>
+          <button onClick={onBack} className="text-xs font-semibold text-slate-500 hover:text-brand-navy">
+            캠페인 목록으로 돌아가기
+          </button>
+        </div>
       </div>
 
       {/* Stepper */}
@@ -328,16 +350,16 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
                 className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 hover:border-brand-sky rounded-2xl py-10 px-6 cursor-pointer bg-slate-50/40 transition"
               >
                 <Upload className="w-7 h-7 text-slate-400 mb-3" />
-                <div className="text-sm font-bold text-brand-navy">CSV 또는 TXT 파일을 여기에 놓아주세요</div>
+                <div className="text-sm font-bold text-brand-navy">엑셀(.xlsx), CSV, TXT 파일을 여기에 놓아주세요</div>
                 <div className="text-xs text-slate-400 mt-1 mb-4">
-                  인스타그램 프로필 URL 또는 사용자명 · 최대 50명
+                  엑셀(.xlsx), CSV, TXT 파일 지원 · 인스타그램 프로필 URL 또는 사용자명 · 최대 50명
                 </div>
                 <span className="px-5 py-2 rounded-xl bg-brand-sky text-white text-xs font-semibold whitespace-nowrap">
                   파일 선택
                 </span>
                 <input
                   type="file"
-                  accept=".csv,.txt"
+                  accept=".txt,.csv,.xlsx,.xlsm"
                   className="hidden"
                   onChange={(e) => handleFileSelect(e.target.files?.[0])}
                 />
@@ -347,41 +369,53 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
                 <>
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <FileText className="w-5 h-5 text-brand-sky" />
+                      {isExcelFile ? (
+                        <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                      ) : (
+                        <FileText className="w-5 h-5 text-brand-sky" />
+                      )}
                       <div>
                         <div className="text-sm font-bold text-brand-navy">{file.name}</div>
                         <div className="text-xs text-slate-400">
-                          후보 {previewIds.length}명 · {(file.size / 1024).toFixed(1)} KB
+                          {isExcelFile
+                            ? `엑셀 파일 준비 완료 · ${(file.size / 1024).toFixed(1)} KB`
+                            : `후보 ${previewIds.length}명 · ${(file.size / 1024).toFixed(1)} KB`}
                         </div>
                       </div>
                     </div>
                     <span className="text-xs font-semibold text-brand-mint flex items-center gap-1 whitespace-nowrap">
-                      업로드 완료 <Check className="w-3.5 h-3.5" />
+                      업로드 준비 완료 <Check className="w-3.5 h-3.5" />
                     </span>
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-bold text-brand-navy">미리보기</span>
-                      <span className="text-xs text-slate-400">
-                        총 {previewIds.length + dupCount}명 · 유효 {previewIds.length}명 · 중복 {dupCount}명
-                      </span>
+                  {isExcelFile ? (
+                    <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs text-emerald-800 leading-relaxed">
+                      <strong>엑셀(.xlsx) 대량 파싱 모드:</strong> 시트 내 모든 셀에서 인스타그램 아이디(`@handle`)와 프로필 링크를 서버가 자동 추출·중복 제거하여 AI 투트랙 병렬 분석을 즉시 시작합니다.
                     </div>
-                    <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100">
-                      {previewIds.slice(0, 5).map((id) => (
-                        <div key={id} className="px-4 py-2.5 flex items-center justify-between text-xs">
-                          <span className="font-bold text-brand-navy w-44 truncate">@{id}</span>
-                          <span className="text-slate-400 flex-1 truncate">instagram.com/{id}</span>
-                          <span className="text-brand-mint font-semibold whitespace-nowrap">유효</span>
-                        </div>
-                      ))}
-                      {previewIds.length > 5 && (
-                        <div className="px-4 py-2 text-xs text-slate-400 bg-slate-50">
-                          외 {previewIds.length - 5}명
-                        </div>
-                      )}
+                  ) : (
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-bold text-brand-navy">미리보기</span>
+                        <span className="text-xs text-slate-400">
+                          총 {previewIds.length + dupCount}명 · 유효 {previewIds.length}명 · 중복 {dupCount}명
+                        </span>
+                      </div>
+                      <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100">
+                        {previewIds.slice(0, 5).map((id) => (
+                          <div key={id} className="px-4 py-2.5 flex items-center justify-between text-xs">
+                            <span className="font-bold text-brand-navy w-44 truncate">@{id}</span>
+                            <span className="text-slate-400 flex-1 truncate">instagram.com/{id}</span>
+                            <span className="text-brand-mint font-semibold whitespace-nowrap">유효</span>
+                          </div>
+                        ))}
+                        {previewIds.length > 5 && (
+                          <div className="px-4 py-2 text-xs text-slate-400 bg-slate-50">
+                            외 {previewIds.length - 5}명
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </>
               )}
             </>
@@ -489,7 +523,10 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
                 onClick={handleStartAnalysis}
                 className="px-6 py-2.5 rounded-xl bg-brand-sky hover:bg-sky-600 text-white text-sm font-semibold flex items-center gap-2 transition disabled:opacity-40 whitespace-nowrap"
               >
-                후보 {activeIds.length || ''}명 분석 시작 <ArrowRight className="w-4 h-4" />
+                {inputMode === 'file' && isExcelFile
+                  ? '엑셀 후보 일괄 분석 시작'
+                  : `후보 ${activeIds.length || ''}명 분석 시작`}{' '}
+                <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -505,7 +542,7 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
               <>
                 <ul className="space-y-2 text-xs text-slate-600">
                   <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-brand-mint shrink-0" /> CSV 또는 TXT 형식
+                    <Check className="w-3.5 h-3.5 text-brand-mint shrink-0" /> 엑셀(.xlsx), CSV, TXT 형식 모두 지원
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="w-3.5 h-3.5 text-brand-mint shrink-0" /> 한 줄에 한 명의 사용자명 또는 URL
@@ -555,6 +592,12 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
           </div>
         </div>
       </div>
+      <DiscoveryModal
+        open={showDiscoveryModal}
+        campaign={campaign}
+        onClose={() => setShowDiscoveryModal(false)}
+        onAnalyzeComplete={onAnalysisComplete}
+      />
     </div>
   );
 }

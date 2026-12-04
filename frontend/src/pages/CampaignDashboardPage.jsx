@@ -256,8 +256,8 @@ export default function CampaignDashboardPage({
         </button>
       </div>
 
-      {/* 4 KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 3 KPI Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
           <div className="text-xs font-semibold text-slate-500">전체 캠페인</div>
           <div className="flex items-baseline gap-2.5 mt-3">
@@ -279,13 +279,6 @@ export default function CampaignDashboardPage({
             <span className="text-xs text-slate-400">후보 등록 필요</span>
           </div>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5">
-          <div className="text-xs font-semibold text-slate-500">누적 분석 후보</div>
-          <div className="flex items-baseline gap-2.5 mt-3">
-            <span className="text-3xl font-extrabold text-brand-mint">{totalCandidates}</span>
-            <span className="text-xs text-slate-400">명 분석 완료</span>
-          </div>
-        </div>
       </div>
 
       {/* Main Grid: Campaign List (Left 8) + Brand DNA & Activity (Right 4) */}
@@ -297,7 +290,7 @@ export default function CampaignDashboardPage({
               <h2 className="text-base font-bold text-brand-navy">캠페인 목록</h2>
               <span className="text-xs font-semibold text-slate-400">{campaigns.length}</span>
             </div>
-            <div className="relative w-64">
+            <div className="relative w-full sm:w-64">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -386,12 +379,12 @@ export default function CampaignDashboardPage({
                   return (
                     <div
                       key={camp.id}
-                      className="py-4 px-2 rounded-xl flex items-center justify-between gap-4 flex-nowrap bg-slate-50/40"
+                      className="py-4 px-2 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/40"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-bold text-slate-600 truncate">{camp.title}</div>
                         <div className="text-xs text-slate-400 mt-0.5 truncate flex items-center gap-2">
-                          <span className="truncate">{camp.product_name || '스킨케어 제품'}</span>
+                          <span className="truncate">{camp.product_name || '제품명 미지정'}</span>
                           <span className="shrink-0">·</span>
                           <span className="shrink-0 whitespace-nowrap">후보 {camp.total_candidates || 0}명</span>
                           <span className="shrink-0">·</span>
@@ -422,7 +415,7 @@ export default function CampaignDashboardPage({
                   <div
                     key={camp.id}
                     onClick={() => onSelectCampaign(camp, hasCandidates ? 'results' : 'upload')}
-                    className="py-4 px-2 hover:bg-slate-50/80 rounded-xl transition cursor-pointer flex items-center justify-between gap-3 flex-nowrap"
+                    className="py-4 px-2 hover:bg-slate-50/80 rounded-xl transition cursor-pointer flex flex-col xl:flex-row xl:items-center justify-between gap-3"
                   >
                     <div className="min-w-0 flex-1 flex items-center gap-3">
                       <div className="w-11 h-11 rounded-xl border border-slate-200 bg-slate-50 shrink-0 overflow-hidden flex items-center justify-center">
@@ -448,7 +441,7 @@ export default function CampaignDashboardPage({
                         </div>
                         <div className="text-xs text-slate-400 mt-0.5 truncate flex items-center gap-2">
                           <span className="truncate font-medium text-slate-500">
-                            {camp.product_name || '스킨케어 제품'}
+                            {camp.product_name || '제품명 미지정'}
                           </span>
                           {camp.product_url && (
                             <a
@@ -468,6 +461,8 @@ export default function CampaignDashboardPage({
                       </div>
                     </div>
 
+                    {/* Badges & Action Icons (wraps cleanly on mobile/tablet) */}
+                    <div className="flex flex-wrap items-center gap-2 xl:shrink-0 pl-14 xl:pl-0">
                     {/* Period & Adjust Button */}
                     <button
                       type="button"
@@ -561,6 +556,7 @@ export default function CampaignDashboardPage({
                         className="w-4 h-4 text-slate-300 cursor-pointer shrink-0"
                       />
                     </div>
+                    </div>
                   </div>
                 );
               })}
@@ -583,20 +579,9 @@ export default function CampaignDashboardPage({
               {user?.brand_url || '자사몰 미등록'}
             </div>
 
-            <div className="flex flex-wrap gap-1.5 mt-3">
-              {['자연광', '순한 성분', '미니멀'].map((tag) => (
-                <span
-                  key={tag}
-                  className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-
             <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-xs text-slate-600 leading-relaxed">
               {user?.brand_dna_summary ||
-                '따뜻한 자연광과 깨끗한 피부결·일상 여백의 미를 지향하는 클린 라이프스타일 브랜드 페르소나입니다.'}
+                '등록된 브랜드 DNA가 없습니다. 아래 버튼에서 브랜드 기준을 입력하거나 URL로 자동 추출해 주세요.'}
             </div>
 
             <button

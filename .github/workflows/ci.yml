@@ -28,11 +28,18 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
+          pip install pytest
 
       - name: 백엔드 모듈 임포트 무결성 검증
         run: |
           cd backend
           python -c "import main, models, schemas; print('✓ Backend core modules imported successfully')"
+
+      - name: 백엔드 핵심 기능 pytest 자동 검증 (Phase 1 ~ Step 3)
+        env:
+          ACTIVE_DB_MODE: sqlite
+        run: |
+          pytest poc_tests/test_phase1_features.py poc_tests/test_step2_discovery.py poc_tests/test_step3_fulfillment.py -v
 
   # ========================================================
   # 2. 프론트엔드 빌드 무결성 검사 (Vite 8 + React 19)

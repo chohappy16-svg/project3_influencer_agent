@@ -12,7 +12,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Check, ArrowRight, Loader2, AlertCircle, Copy } from 'lucide-react';
+import { Check, ArrowRight, Loader2, AlertCircle, Copy, Link2, Sparkles } from 'lucide-react';
 import { campaignsApi } from '../api/client';
 
 function formatDateInput(dateObj) {
@@ -27,11 +27,11 @@ function parseAppealLines(appealText) {
     return found.replace(new RegExp(`^\\d+\\.\\s*${prefix}:?\\s*`), '').trim() || fallback;
   };
   return {
-    g1: extract(0, '타깃 고객', '20~35세 · 건조하고 민감한 피부'),
-    g2: extract(1, '콘텐츠 무드', '자연광, 깨끗한 배경, 피부 본연의 질감'),
-    g3: extract(2, '핵심 메시지', '수분 장벽 케어와 순한 성분 중심의 실제 사용 후기'),
-    g4: extract(3, '필수 조건', '제품 패키지 정면 노출 및 제형 컷 포함 · 공개 계정'),
-    g5: extract(4, '제외 조건', '과도한 필터 보정, 자극적 광고 전단지, 경쟁 제품 동시 협찬 제외'),
+    g1: extract(0, '타깃 고객', ''),
+    g2: extract(1, '콘텐츠 무드', ''),
+    g3: extract(2, '핵심 메시지', ''),
+    g4: extract(3, '필수 조건', ''),
+    g5: extract(4, '제외 조건', ''),
   };
 }
 
@@ -52,17 +52,11 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
   const [endDate, setEndDate] = useState(formatDateInput(defaultEnd));
 
   const parsed = parseAppealLines(template?.campaign_appeal);
-  const [g1, setG1] = useState(template ? parsed.g1 : '20~35세 · 건조하고 민감한 피부');
-  const [g2, setG2] = useState(template ? parsed.g2 : '자연광, 깨끗한 배경, 피부 본연의 질감');
-  const [g3, setG3] = useState(
-    template ? parsed.g3 : '수분 장벽 케어와 순한 성분 중심의 실제 사용 후기'
-  );
-  const [g4, setG4] = useState(
-    template ? parsed.g4 : '제품 패키지 정면 노출 및 제형 컷 포함 · 공개 계정'
-  );
-  const [g5, setG5] = useState(
-    template ? parsed.g5 : '과도한 필터 보정, 자극적 광고 전단지, 경쟁 제품 동시 협찬 제외'
-  );
+  const [g1, setG1] = useState(template ? parsed.g1 : '');
+  const [g2, setG2] = useState(template ? parsed.g2 : '');
+  const [g3, setG3] = useState(template ? parsed.g3 : '');
+  const [g4, setG4] = useState(template ? parsed.g4 : '');
+  const [g5, setG5] = useState(template ? parsed.g5 : '');
 
   useEffect(() => {
     if (template) {
@@ -81,6 +75,32 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [parsingUrl, setParsingUrl] = useState(false);
+  const [urlNotice, setUrlNotice] = useState('');
+  const [productImageUrl, setProductImageUrl] = useState(template?.product_image_url || '');
+
+  const handleAutoFillFromUrl = async (rawUrl) => {
+    const targetUrl = (rawUrl ?? productUrl).trim();
+    if (!targetUrl) return;
+    setParsingUrl(true);
+    setUrlNotice('');
+    try {
+      const res = await campaignsApi.parseProductUrl(targetUrl);
+      if (res.product_url) setProductUrl(res.product_url);
+      if (res.product_name) setProductName(res.product_name);
+      if (res.suggested_title && !title.trim()) {
+        setTitle(res.suggested_title);
+      } else if (res.suggested_title) {
+        setTitle(res.suggested_title);
+      }
+      if (res.product_image_url) setProductImageUrl(res.product_image_url);
+      setUrlNotice(res.message || '제품 정보를 자동으로 불러왔습니다.');
+    } catch {
+      setUrlNotice('페이지에서 정보를 자동으로 읽지 못했습니다. 제품명을 직접 입력해 주세요.');
+    } finally {
+      setParsingUrl(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -100,6 +120,7 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
         title,
         product_name: productName,
         product_url: productUrl.trim() || null,
+        product_image_url: productImageUrl.trim() || null,
         preferred_format: preferredFormat,
         status: 'READY',
         start_date: startDate,
@@ -162,19 +183,78 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
           <div>
             <h2 className="text-base font-bold text-brand-navy mb-4">캠페인 기본 정보</h2>
             <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">캠페인명 *</label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="예: 11월 저자극 시카 수분 앰플 캠페인"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
-                />
+              {/* 1번: 제품 링크 URL 붙여넣기 -> 제품명·캠페인명·썸네일 자동 채우기 (비용 0원) */}
+              <div className="p-4 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-brand-navy flex items-center gap-1.5">
+                    <Link2 className="w-3.5 h-3.5 text-brand-sky" />
+                    제품 링크 URL (붙여넣으면 제품명·캠페인명 자동 입력 ✨)
+                  </label>
+                  <span className="text-[10px] font-semibold text-sky-700 bg-white px-2 py-0.5 rounded-md border border-sky-200">
+                    DM 하단에도 자동 첨부
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={productUrl}
+                    onChange={(e) => setProductUrl(e.target.value)}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData('text');
+                      if (pasted && /^https?:\/\//i.test(pasted.trim())) {
+                        setTimeout(() => handleAutoFillFromUrl(pasted.trim()), 80);
+                      }
+                    }}
+                    placeholder="https://brand.com/products/cica-ampoule (링크 붙여넣기)"
+                    className="flex-1 px-3.5 py-2.5 text-sm bg-white rounded-xl border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
+                  />
+                  <button
+                    type="button"
+                    disabled={parsingUrl || !productUrl.trim()}
+                    onClick={() => handleAutoFillFromUrl()}
+                    className="px-4 py-2.5 rounded-xl bg-brand-navy hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition disabled:opacity-40"
+                  >
+                    {parsingUrl ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> 추출 중...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5 text-brand-sky" /> 자동 채우기
+                      </>
+                    )}
+                  </button>
+                </div>
+                {urlNotice && (
+                  <div className="flex items-center gap-2.5 text-[11px] text-sky-800">
+                    {productImageUrl && (
+                      <img
+                        src={productImageUrl}
+                        alt="제품 썸네일"
+                        className="w-9 h-9 rounded-lg object-cover border border-sky-200 bg-white shrink-0"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    )}
+                    <span>{urlNotice}</span>
+                  </div>
+                )}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2">
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">캠페인명 *</label>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="예: 12월 저자극 시카 수분 앰플 체험단"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
+                  />
+                </div>
+                <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1.5">제공 제품 *</label>
                   <input
                     type="text"
@@ -185,6 +265,9 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1.5">채널</label>
                   <select
@@ -195,29 +278,8 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
                     <option value="인스타그램">인스타그램</option>
                   </select>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                  제품 링크 URL (선택)
-                </label>
-                <input
-                  type="url"
-                  value={productUrl}
-                  onChange={(e) => setProductUrl(e.target.value)}
-                  placeholder="https://brand.com/products/cica-ampoule"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
-                />
-                <p className="text-[11px] text-slate-400 mt-1">
-                  링크만 입력하면 제품 썸네일이 자동으로 추출되며, 대시보드에서 바로 제품을 보러갈 수 있습니다.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                    캠페인 시작일
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">캠페인 시작일</label>
                   <input
                     type="date"
                     value={startDate}
@@ -226,9 +288,7 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                    캠페인 종료일
-                  </label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">캠페인 종료일</label>
                   <input
                     type="date"
                     value={endDate}
@@ -289,16 +349,46 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
           <div className="pt-4 border-t border-slate-100">
             <h2 className="text-base font-bold text-brand-navy">5대 가이드라인</h2>
             <p className="text-xs text-slate-400 mt-0.5 mb-4">
-              브랜드 DNA에 더해 이번 캠페인에만 적용할 조건입니다.
+              제품과 캠페인 목표에 맞는 기준을 입력해 주세요. 입력한 항목이 AI 사전 매칭 및 사후 검수 기준으로 적용됩니다.
             </p>
 
             <div className="space-y-3">
               {[
-                { num: '01', label: '타깃 고객', val: g1, set: setG1 },
-                { num: '02', label: '콘텐츠 무드', val: g2, set: setG2 },
-                { num: '03', label: '핵심 메시지', val: g3, set: setG3 },
-                { num: '04', label: '필수 조건', val: g4, set: setG4 },
-                { num: '05', label: '제외 조건', val: g5, set: setG5 },
+                {
+                  num: '01',
+                  label: '타깃 고객',
+                  val: g1,
+                  set: setG1,
+                  placeholder: '예: 20~30대 직장인, 민감성 피부, 육아맘 등 주요 타깃층',
+                },
+                {
+                  num: '02',
+                  label: '콘텐츠 무드',
+                  val: g2,
+                  set: setG2,
+                  placeholder: '예: 자연스러운 일상 톤, 깔끔한 배경, 트렌디한 감성 등',
+                },
+                {
+                  num: '03',
+                  label: '핵심 메시지',
+                  val: g3,
+                  set: setG3,
+                  placeholder: '예: 실제 사용 전후 변화와 장점 중심의 진정성 있는 리뷰',
+                },
+                {
+                  num: '04',
+                  label: '필수 조건',
+                  val: g4,
+                  set: setG4,
+                  placeholder: '예: 제품 패키지 정면 노출, 사용 컷 포함, 공개 계정 필수',
+                },
+                {
+                  num: '05',
+                  label: '제외 조건',
+                  val: g5,
+                  set: setG5,
+                  placeholder: '예: 과도한 보정, 전단지형 광고 계정, 경쟁 제품 동시 노출 제외',
+                },
               ].map((item) => (
                 <div
                   key={item.num}
@@ -313,7 +403,8 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
                     required
                     value={item.val}
                     onChange={(e) => item.set(e.target.value)}
-                    className="flex-1 px-3 py-1.5 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:border-brand-sky"
+                    placeholder={item.placeholder}
+                    className="flex-1 px-3 py-1.5 text-sm bg-white rounded-lg border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
                   />
                 </div>
               ))}
@@ -343,7 +434,7 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
         <div className="lg:col-span-4 space-y-5">
           <div className="bg-white rounded-2xl border border-slate-200/80 p-6">
             <div className="text-xs font-bold text-slate-400 mb-2">연결된 브랜드 DNA</div>
-            <div className="text-base font-bold text-brand-navy">{user?.company_name || '클린뷰티 랩'}</div>
+            <div className="text-base font-bold text-brand-navy">{user?.company_name || '내 워크스페이스'}</div>
             <p className="text-xs text-slate-500 mt-2 leading-relaxed">
               {user?.brand_dna_summary ||
                 '브랜드 DNA는 기본 기준으로 유지되고, 캠페인 가이드라인은 추가 조건으로 적용됩니다.'}

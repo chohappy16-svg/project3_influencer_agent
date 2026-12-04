@@ -24,8 +24,10 @@ export default function App() {
   const [campaignResults, setCampaignResults] = useState([]);
   const [loadingResults, setLoadingResults] = useState(false);
   const [lastCostSummary, setLastCostSummary] = useState(null);
+  const [lastUploadSummary, setLastUploadSummary] = useState(null);
 
   const [activeCandidate, setActiveCandidate] = useState(null);
+  const [detailOrigin, setDetailOrigin] = useState('results'); // 'results' | 'approved'
   const [compareIds, setCompareIds] = useState([]);
   const [cloneTemplate, setCloneTemplate] = useState(null);
 
@@ -80,6 +82,7 @@ export default function App() {
   const handleSelectCampaign = async (campaign, targetView = 'results') => {
     setActiveCampaign(campaign);
     setLastCostSummary(null);
+    setLastUploadSummary(null);
     setCompareIds([]);
     if (targetView === 'upload') {
       setView('upload');
@@ -107,6 +110,17 @@ export default function App() {
     setView('results');
     setLoadingResults(true);
     setLastCostSummary(uploadRes?.cost_summary || null);
+    setLastUploadSummary(
+      uploadRes
+        ? {
+            message: uploadRes.message,
+            requested_count: uploadRes.requested_count ?? uploadRes.total_uploaded ?? 0,
+            duplicate_skipped_count: uploadRes.duplicate_skipped_count ?? 0,
+            newly_analyzed_count: uploadRes.newly_analyzed_count ?? uploadRes.total_uploaded ?? 0,
+            cumulative_total_count: uploadRes.cumulative_total_count ?? 0,
+          }
+        : null
+    );
     const targetCampaignId = uploadRes?.campaign_id || activeCampaign?.id;
     try {
       if (targetCampaignId) {
@@ -129,6 +143,15 @@ export default function App() {
     );
     if (activeCandidate && activeCandidate.id === resultId) {
       setActiveCandidate((prev) => ({ ...prev, approval_state: newApprovalState }));
+    }
+  };
+
+  const handleCandidateUpdated = (resultId, patch) => {
+    setCampaignResults((prev) =>
+      prev.map((r) => (r.id === resultId ? { ...r, ...patch } : r))
+    );
+    if (activeCandidate && activeCandidate.id === resultId) {
+      setActiveCandidate((prev) => ({ ...prev, ...patch }));
     }
   };
 
@@ -237,19 +260,27 @@ export default function App() {
       {view === 'results' && activeCampaign && (
         <CampaignResultsPage
           campaign={activeCampaign}
+          campaigns={campaigns}
           results={campaignResults}
           costSummary={lastCostSummary}
+          uploadSummary={lastUploadSummary}
+          onDismissUploadSummary={() => setLastUploadSummary(null)}
+          onResultsReplaced={(newRows) => setCampaignResults(newRows)}
+          onDiscoveryAnalyzeComplete={handleAnalysisComplete}
           loading={loadingResults}
           compareIds={compareIds}
           onChangeCompareIds={setCompareIds}
           onUploadMore={() => setView('upload')}
           onDecisionUpdated={handleDecisionUpdated}
           onResultsDeleted={handleResultsDeleted}
+          onRefreshCampaigns={fetchCampaigns}
+          onSelectCampaign={handleSelectCampaign}
           onCompareSelected={(ids) => {
             setCompareIds(ids);
             setView('compare');
           }}
           onOpenDetail={(r) => {
+            setDetailOrigin('results');
             setActiveCandidate(r);
             setView('detail');
           }}
@@ -262,8 +293,9 @@ export default function App() {
           candidate={activeCandidate}
           allCandidates={campaignResults}
           compareIds={compareIds}
-          onBack={() => setView('results')}
+          onBack={() => setView(detailOrigin === 'approved' ? 'approved' : 'results')}
           onDecisionUpdated={handleDecisionUpdated}
+          onCandidateUpdated={handleCandidateUpdated}
           onStartCompare={(ids) => {
             setCompareIds(ids);
             setView('compare');
@@ -288,9 +320,16 @@ export default function App() {
           campaigns={campaigns}
           onDecisionUpdated={handleDecisionUpdated}
           onSelectDetail={(campObj, cand) => {
+            setDetailOrigin('approved');
             setActiveCampaign(campObj);
             setActiveCandidate(cand);
             setView('detail');
+            if (campObj?.id) {
+              campaignsApi
+                .getResults(campObj.id)
+                .then((rows) => setCampaignResults(rows))
+                .catch(() => {});
+            }
           }}
         />
       )}

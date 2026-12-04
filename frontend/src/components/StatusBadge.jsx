@@ -53,7 +53,7 @@ export function FitStatusBadge({ status, tooltipText }) {
       </span>
 
       {isInsufficient && showTip && (
-        <div className="absolute z-30 bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-2.5 rounded-lg bg-brand-navy text-white text-xs leading-relaxed shadow-lg pointer-events-none whitespace-normal text-left">
+        <div className="absolute z-30 bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 sm:w-64 max-w-[calc(100vw-2rem)] p-2.5 rounded-lg bg-brand-navy text-white text-xs leading-relaxed shadow-lg pointer-events-none whitespace-normal text-left">
           <div className="font-semibold text-slate-200 mb-0.5">마케터 수동 확인 안내</div>
           <div className="text-slate-300">
             {tooltipText || '비공개 계정, 게시물 정보 부족 또는 AI 안전 필터로 인해 판독이 제한되었습니다.'}

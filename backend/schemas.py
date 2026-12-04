@@ -42,6 +42,25 @@ class InfluencerAIOutputSchema(BaseModel):
         default="UNKNOWN",
         description="팔로워 소통 및 리뷰 진정성 수준 (단순 전단지/봇은 LOW, 미확인 시 UNKNOWN)",
     )
+    feed_coherence: Literal["FOCUSED_NICHE", "MIXED_LIFESTYLE", "UNFOCUSED_MISC", "UNKNOWN"] = Field(
+        default="UNKNOWN",
+        description=(
+            "전체 피드 일관성 판별: "
+            "FOCUSED_NICHE(뷰티·스킨케어 등 전문 카테고리 집중) | "
+            "MIXED_LIFESTYLE(카페·패션·뷰티·일상이 감각적 톤앤매너로 통일된 라이프스타일) | "
+            "UNFOCUSED_MISC(음식·잡화·경품·일상이 무질서하게 섞여 톤과 구도가 중구난방인 잡 계정) | "
+            "UNKNOWN(판독 불가)"
+        ),
+    )
+    ad_saturation: Literal["LOW", "MODERATE", "HIGH_QUALITY_AD", "LOW_QUALITY_AD", "UNKNOWN"] = Field(
+        default="UNKNOWN",
+        description=(
+            "협찬·체험단 비중 및 결과물 퀄리티: "
+            "LOW(협찬 적음) | MODERATE(적정) | "
+            "HIGH_QUALITY_AD(협찬/체험단 도배이나 촬영·연출·제품 표현 퀄리티 우수 -> 검토 필요 대상) | "
+            "LOW_QUALITY_AD(성의 없는 의무성 협찬·체험단 도배 -> 부적합) | UNKNOWN"
+        ),
+    )
 
     expected_collisions: List[str] = Field(default_factory=list)
     rationale_bullets: List[str] = Field(..., min_length=1, max_length=4)
@@ -210,6 +229,16 @@ class InfluencerResultItem(BaseModel):
     rationale_bullets: List[str] = Field(default_factory=list)
     thumbnails: List[str] = Field(default_factory=list)
     track_stage_completed: Optional[str] = None
+    # Step 3: E2E 사후 관리 필드
+    negotiation_status: str = "PENDING"
+    negotiation_memo: Optional[str] = None
+    tracking_carrier: Optional[str] = None
+    tracking_number: Optional[str] = None
+    shipped_at: Optional[str] = None
+    due_date: Optional[str] = None
+    submitted_post_url: Optional[str] = None
+    fulfillment_report: Optional[dict] = None
+    is_human_confirmed: bool = False
 
     class Config:
         from_attributes = True
@@ -231,6 +260,10 @@ class BatchUploadResponse(BaseModel):
     campaign_id: int
     campaign_title: str
     total_uploaded: int
+    requested_count: int = 0
+    duplicate_skipped_count: int = 0
+    newly_analyzed_count: int = 0
+    cumulative_total_count: int = 0
     cost_summary: TokenUsageSummary
     results: List[InfluencerResultItem]
 
@@ -260,6 +293,15 @@ class CompareCandidateItem(BaseModel):
     rationale_bullets: List[str] = Field(default_factory=list)
     media_analysis: List[dict] = Field(default_factory=list)
     thumbnails: List[str] = Field(default_factory=list)
+    negotiation_status: str = "PENDING"
+    negotiation_memo: Optional[str] = None
+    tracking_carrier: Optional[str] = None
+    tracking_number: Optional[str] = None
+    shipped_at: Optional[str] = None
+    due_date: Optional[str] = None
+    submitted_post_url: Optional[str] = None
+    fulfillment_report: Optional[dict] = None
+    is_human_confirmed: bool = False
 
 
 class CompareResponse(BaseModel):
@@ -281,3 +323,192 @@ class DecisionResponse(BaseModel):
     campaign_id: int
     campaign_cumulative_cost_krw: float
     campaign_total_tokens: int
+
+
+# ==============================================================================
+# 5. Phase 1 (A안) 신규 스키마: 다른 캠페인 재분석 & 1:1 맞춤형 섭외 DM 생성
+# ==============================================================================
+class ReAnalyzeRequest(BaseModel):
+    target_campaign_id: int = Field(..., description="재분석 대상 신규 캠페인 ID", examples=[2])
+
+
+class ReAnalyzeResponse(BaseModel):
+    message: str
+    target_campaign_id: int
+    target_campaign_title: str
+    result: InfluencerResultItem
+
+
+class GenerateDmRequest(BaseModel):
+    tone: Optional[str] = Field(
+        default="FRIENDLY_PROFESSIONAL",
+        description="DM 어조 (FRIENDLY_PROFESSIONAL: 정중하고 세련됨 | WARM_CASUAL: 친근하고 다정함 | HIGH_PREMIUM: 격식있는 프리미엄)",
+        examples=["FRIENDLY_PROFESSIONAL"],
+    )
+    offer_type: Optional[Literal["FREE_SEEDING", "PAID_COLLAB"]] = Field(
+        default=None,
+        description="협찬 조건 (FREE_SEEDING: 무상 제품 시딩 전용 / PAID_COLLAB: 원고료 포함 유가 협업). 미지정 시 예상 원고료 기준 자동 판단",
+        examples=["FREE_SEEDING"],
+    )
+    additional_point: Optional[str] = Field(
+        default=None,
+        description="추가 강조 사항 (예: 신제품 론칭 사전 체험, 팝업스토어 초대 등)",
+        examples=["이번 봄 신제품 론칭 사전 체험단 초대"],
+    )
+
+
+class GenerateDmResponse(BaseModel):
+    result_id: int
+    instagram_id: str
+    influencer_name: Optional[str] = None
+    product_name: str
+    campaign_title: str
+    dm_subject: str
+    dm_text: str
+    model_used: str
+    created_at: str
+
+
+class ProductUrlParseRequest(BaseModel):
+    url: str = Field(..., description="제품 판매 페이지 링크 URL", examples=["https://brand.com/products/cica-ampoule"])
+
+
+class ProductUrlParseResponse(BaseModel):
+    product_url: str
+    product_name: Optional[str] = None
+    suggested_title: Optional[str] = None
+    product_image_url: Optional[str] = None
+    message: str
+
+
+class RefreshStatusResponse(BaseModel):
+    message: str
+    campaign_id: int
+    checked_count: int
+    updated_to_unavailable_count: int
+    results: List[InfluencerResultItem]
+
+
+# ==============================================================================
+# 6. Phase 2 Step 2: LangGraph 기반 인플루언서 자동 발굴 루프 스키마
+# ==============================================================================
+class DiscoveryRequest(BaseModel):
+    seed_keyword: str = Field(..., min_length=1, max_length=120, examples=["저자극 시카 수분 앰플"])
+    target_count: int = Field(default=5, ge=1, le=15, description="목표 발굴 인원 (1~15명)")
+    follower_tier: Literal["ALL", "NANO", "MICRO", "MID_PLUS"] = Field(
+        default="ALL",
+        description="희망 팔로워 구간 (ALL: 전체 | NANO: ~1만 | MICRO: 1만~5만 | MID_PLUS: 5만+)",
+    )
+    max_iterations: int = Field(default=3, ge=1, le=4, description="최대 조건부 재탐색 라운드 (기본 3회)")
+
+
+class DiscoveredCandidateItem(BaseModel):
+    instagram_id: str
+    full_name: Optional[str] = None
+    followers_count: int = 0
+    posts_count: int = 0
+    engagement_rate: float = 0.0
+    primary_format: str = "FEED"
+    account_type: Literal["INDIVIDUAL_CREATOR", "CURATION_MAGAZINE"] = "INDIVIDUAL_CREATOR"
+    thumbnail_url: Optional[str] = None
+    bio: Optional[str] = None
+    source_snippet: Optional[str] = None
+    discovered_round: int = 1
+
+
+class DiscoveryStepLog(BaseModel):
+    round: int
+    queries: List[str] = Field(default_factory=list)
+    raw_found: int = 0
+    verified_added: int = 0
+    total_verified: int = 0
+    note: str
+
+
+class DiscoveryResponse(BaseModel):
+    message: str
+    campaign_id: int
+    seed_keyword: str
+    target_count: int
+    follower_tier: str
+    rounds_executed: int
+    discovered_count: int
+    candidates: List[DiscoveredCandidateItem]
+    step_logs: List[DiscoveryStepLog]
+
+
+class DiscoveryAnalyzeRequest(BaseModel):
+    instagram_ids: List[str] = Field(..., min_length=1, max_length=50, description="정밀 분석할 발굴 인스타 ID 목록")
+
+
+# ==============================================================================
+# 7. Phase 2 Step 3: E2E 사후 관리 (섭외 · 배송 · 일정 · 사후 콘텐츠 검수) 스키마
+# ==============================================================================
+class GuidelineComplianceItem(BaseModel):
+    rule_name: str = Field(..., description="캠페인 5대 가이드라인 또는 공정위 표기 항목")
+    is_passed: bool = Field(..., description="이행 여부")
+    evidence: str = Field(..., description="게시물 이미지·캡션에서 확인된 구체적 근거")
+
+
+class MarketingQualityScore(BaseModel):
+    hook_3sec_score: int = Field(..., ge=0, le=100, description="3초 룰 (첫 컷 시인성·후킹력)")
+    pas_story_score: int = Field(..., ge=0, le=100, description="PAS 법칙 (고민-공감-해결책 스토리텔링)")
+    cta_conversion_score: int = Field(..., ge=0, le=100, description="CTA 및 구매·저장 유도력")
+    re_collaboration_grade: Literal["S", "A", "B", "C"] = Field(..., description="재협찬 추천 등급")
+    marketing_comment: str = Field(..., description="팀장 보고서용 1줄 마케팅 퀄리티 총평")
+
+
+class FulfillmentReportSchema(BaseModel):
+    overall_status: Literal["PASS", "REVISION_NEEDED", "FAIL"]
+    compliance_items: List[GuidelineComplianceItem] = Field(..., min_length=1)
+    quality: MarketingQualityScore
+    revision_dm_draft: str = Field(..., description="누락 항목 수정 요청 멘트 (통과 시 감사 멘트)")
+
+
+class OperationsUpdateRequest(BaseModel):
+    negotiation_status: Optional[Literal["PENDING", "NEGOTIATING", "ACCEPTED", "REJECTED"]] = None
+    negotiation_memo: Optional[str] = None
+    tracking_carrier: Optional[str] = None
+    tracking_number: Optional[str] = None
+    shipped_at: Optional[str] = Field(default=None, description="발송일 (YYYY-MM-DD)")
+    due_date: Optional[str] = Field(default=None, description="마감일 (YYYY-MM-DD). 미입력 시 shipped_at + 7일 자동 계산")
+    submitted_post_url: Optional[str] = None
+
+
+class OperationsResponse(BaseModel):
+    message: str
+    result_id: int
+    instagram_id: str
+    negotiation_status: str
+    negotiation_memo: Optional[str] = None
+    tracking_carrier: Optional[str] = None
+    tracking_number: Optional[str] = None
+    shipped_at: Optional[str] = None
+    due_date: Optional[str] = None
+    submitted_post_url: Optional[str] = None
+    is_human_confirmed: bool = False
+
+
+class FulfillmentCheckRequest(BaseModel):
+    submitted_post_url: Optional[str] = Field(default=None, description="인플루언서가 업로드한 피드/릴스 URL")
+    manual_caption: Optional[str] = Field(default=None, description="인스타 접근 제한 시 보완용 게시물 캡션 (선택)")
+
+
+class FulfillmentCheckResponse(BaseModel):
+    message: str
+    result_id: int
+    instagram_id: str
+    submitted_post_url: Optional[str] = None
+    report: FulfillmentReportSchema
+    is_human_confirmed: bool
+
+
+class HumanConfirmRequest(BaseModel):
+    is_human_confirmed: bool = Field(..., description="마케터 최종 검수 승인 여부")
+
+
+class HumanConfirmResponse(BaseModel):
+    message: str
+    result_id: int
+    instagram_id: str
+    is_human_confirmed: bool

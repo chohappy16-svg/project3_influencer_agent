@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 import models
 from database import ACTIVE_DB_MODE, SQLALCHEMY_DATABASE_URL, engine, get_db
-from routers import auth, campaigns
+from routers import auth, campaigns, fulfillment
 
 # 1. ORM 메타데이터 기반 기본 테이블 생성
 models.Base.metadata.create_all(bind=engine)
@@ -51,6 +51,24 @@ try:
             _res_cols = [c["name"] for c in _insp.get_columns("influencer_results")]
             if "primary_format" not in _res_cols:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN primary_format VARCHAR(30) DEFAULT 'FEED'"))
+            if "negotiation_status" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN negotiation_status VARCHAR(30) DEFAULT 'PENDING'"))
+            if "negotiation_memo" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN negotiation_memo TEXT"))
+            if "tracking_carrier" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN tracking_carrier VARCHAR(50)"))
+            if "tracking_number" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN tracking_number VARCHAR(50)"))
+            if "shipped_at" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN shipped_at VARCHAR(20)"))
+            if "due_date" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN due_date VARCHAR(20)"))
+            if "submitted_post_url" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN submitted_post_url VARCHAR(500)"))
+            if "fulfillment_report" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN fulfillment_report TEXT"))
+            if "is_human_confirmed" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN is_human_confirmed BOOLEAN DEFAULT FALSE"))
 except Exception as _mig_err:
     print("DB 마이그레이션 확인 알림:", _mig_err)
 
@@ -63,6 +81,7 @@ app = FastAPI(
 app.include_router(auth.router)
 app.include_router(campaigns.router)
 app.include_router(campaigns.results_router)
+app.include_router(fulfillment.router)
 
 # 2. React(Vite) 프론트엔드 연동을 위한 CORS 허용 (로컬 개발 및 EC2 공인 IP 원활한 접속 지원)
 app.add_middleware(
