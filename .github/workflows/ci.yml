@@ -39,7 +39,7 @@ jobs:
         env:
           ACTIVE_DB_MODE: sqlite
         run: |
-          pytest poc_tests/test_phase1_features.py poc_tests/test_step2_discovery.py poc_tests/test_step3_fulfillment.py -v
+          pytest poc_tests/test_phase1_features.py poc_tests/test_step2_discovery.py poc_tests/test_step3_fulfillment.py poc_tests/test_step4_llmops.py -v
 
   # ========================================================
   # 2. 프론트엔드 빌드 무결성 검사 (Vite 8 + React 19)

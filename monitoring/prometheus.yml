@@ -1,0 +1,22 @@
+# InfluenceOps Prometheus 수집 설정 (로컬 PC 실행용)
+# 실행 예시: prometheus --config.file=monitoring/prometheus.yml
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alert_rules.yml
+
+scrape_configs:
+  # 1. 로컬 개발 FastAPI 백엔드 (/metrics)
+  - job_name: influenceops-local
+    metrics_path: /metrics/
+    static_configs:
+      - targets: ["localhost:8001"]
+
+  # 2. AWS EC2 실서버 FastAPI 백엔드 (/metrics) - EC2 배포 후 활성화
+  - job_name: influenceops-ec2
+    metrics_path: /metrics/
+    static_configs:
+      - targets: ["16.178.177.137:8001"]

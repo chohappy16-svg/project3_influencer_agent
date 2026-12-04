@@ -31,6 +31,7 @@ from typing import Any, Dict, List, Literal, Optional, TypedDict
 
 from dotenv import load_dotenv
 from langgraph.graph import END, START, StateGraph
+from observability import observe_llm, propagate_trace_context
 
 from services.influencer_analyzer import check_live_account_status_batch
 
@@ -560,6 +561,7 @@ def build_discovery_graph():
 _DISCOVERY_APP = build_discovery_graph()
 
 
+@observe_llm(name="langgraph_influencer_discovery", as_type="span")
 async def run_influencer_discovery(
     seed_keyword: str,
     brand_dna: str = "",
@@ -587,7 +589,11 @@ async def run_influencer_discovery(
         "step_logs": [],
     }
 
-    final_state = await _DISCOVERY_APP.ainvoke(initial_state)
+    with propagate_trace_context(
+        session_id=f"discover-{seed_keyword.strip()[:30]}",
+        metadata={"prompt_version": "discovery_v2_3way_classifier", "follower_tier": follower_tier},
+    ):
+        final_state = await _DISCOVERY_APP.ainvoke(initial_state)
     return {
         "seed_keyword": final_state["seed_keyword"],
         "target_count": final_state["target_count"],

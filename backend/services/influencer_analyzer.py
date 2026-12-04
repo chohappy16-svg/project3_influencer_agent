@@ -36,6 +36,8 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
 import schemas
+from observability import observe_llm, propagate_trace_context, update_generation_metrics
+from telemetry import record_llm_usage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 load_dotenv(dotenv_path=ROOT_DIR / ".env")
@@ -538,6 +540,7 @@ async def _prepare_media_b64(profile_data: Dict[str, Any]) -> List[str]:
     return b64_results[:3]
 
 
+@observe_llm(name="track1_gemini_screening", as_type="generation")
 async def _run_track1_gemini_screening(
     profile: Dict[str, Any],
     brand_dna: str,
@@ -613,6 +616,13 @@ async def _run_track1_gemini_screening(
             c_tok = int(getattr(usage, "candidates_token_count", 0) or 80)
             usd, krw = _calc_cost_krw("gemini", p_tok, c_tok)
             latency = round(time.perf_counter() - start_t, 3)
+            update_generation_metrics(
+                "gemini-2.5-flash",
+                p_tok,
+                c_tok,
+                {"prompt_version": "track1_v2_screening", "passed": result.passed},
+            )
+            record_llm_usage("gemini-2.5-flash", p_tok, c_tok, usd)
             return result, p_tok, c_tok, usd, krw, latency
         except Exception:
             pass
@@ -663,6 +673,7 @@ def _build_safety_refusal_eval(reason_detail: str = "") -> schemas.InfluencerAIO
     )
 
 
+@observe_llm(name="track2_gpt4o_vision_audit", as_type="generation")
 async def _run_track2_gpt4o_evaluation(
     profile: Dict[str, Any],
     b64_images: List[str],
@@ -783,6 +794,13 @@ async def _run_track2_gpt4o_evaluation(
             c_tok = int(usage.completion_tokens if usage else 450)
             usd, krw = _calc_cost_krw("gpt4o", p_tok, c_tok)
             latency = round(time.perf_counter() - start_t, 3)
+            update_generation_metrics(
+                "gpt-4o-2024-08-06",
+                p_tok,
+                c_tok,
+                {"prompt_version": "track2_v2_3x3_grid", "preferred_format": preferred_format},
+            )
+            record_llm_usage("gpt-4o-2024-08-06", p_tok, c_tok, usd)
 
             # OpenAI Safety Refusal 명시적 캐치
             refusal_text = getattr(msg, "refusal", None)
@@ -856,6 +874,7 @@ async def _run_track2_gpt4o_evaluation(
     return fallback_eval, p_tok, c_tok, usd, krw, round(time.perf_counter() - start_t, 3)
 
 
+@observe_llm(name="influenceops_two_track_audit", as_type="span")
 async def _analyze_single_candidate(
     semaphore: asyncio.Semaphore,
     instagram_id: str,
@@ -864,7 +883,11 @@ async def _analyze_single_candidate(
     preferred_format: str = "MIXED",
 ) -> Dict[str, Any]:
     """단일 후보자에 대해 세마포어 제어 하에 [수집 -> Track 1 -> 미디어 전처리 -> Track 2] 실행"""
-    async with semaphore:
+    with propagate_trace_context(
+        session_id=f"audit-{instagram_id.strip().lstrip('@').lower()}",
+        metadata={"prompt_version": "two_track_v2_3x3_grid", "preferred_format": preferred_format},
+    ):
+      async with semaphore:
         profile = await asyncio.to_thread(_fetch_live_instagram_sync, instagram_id)
         tier, fee = estimate_tier_and_fee(profile.get("followers_count", 0), preferred_format=preferred_format)
         primary_format = profile.get("primary_format", "FEED")
@@ -1088,6 +1111,7 @@ async def check_live_account_status_batch(
     return dict(pairs)
 
 
+@observe_llm(name="generate_outreach_dm", as_type="generation")
 async def generate_outreach_dm(
     instagram_id: str,
     influencer_name: Optional[str],
@@ -1182,6 +1206,17 @@ async def generate_outreach_dm(
                 )
 
             resp = await asyncio.to_thread(_call_gemini_dm)
+            dm_usage = getattr(resp, "usage_metadata", None)
+            dm_pt = int(getattr(dm_usage, "prompt_token_count", 0) or 300)
+            dm_ct = int(getattr(dm_usage, "candidates_token_count", 0) or 180)
+            dm_usd, _ = _calc_cost_krw("gemini", dm_pt, dm_ct)
+            update_generation_metrics(
+                "gemini-2.5-flash",
+                dm_pt,
+                dm_ct,
+                {"prompt_version": "dm_v2_mobile_offer", "offer_type": offer_type, "tone": tone},
+            )
+            record_llm_usage("gemini-2.5-flash", dm_pt, dm_ct, dm_usd)
             parsed = json.loads((resp.text or "").strip())
             if parsed.get("dm_text"):
                 return {
@@ -1202,6 +1237,17 @@ async def generate_outreach_dm(
                 response_format={"type": "json_object"},
                 temperature=0.7,
             )
+            o_usage = o_resp.usage
+            o_pt = int(o_usage.prompt_tokens if o_usage else 300)
+            o_ct = int(o_usage.completion_tokens if o_usage else 180)
+            o_usd = (o_pt * 0.15 + o_ct * 0.60) / 1_000_000
+            update_generation_metrics(
+                "gpt-4o-mini",
+                o_pt,
+                o_ct,
+                {"prompt_version": "dm_v2_mobile_offer", "offer_type": offer_type, "tone": tone},
+            )
+            record_llm_usage("gpt-4o-mini", o_pt, o_ct, o_usd)
             parsed = json.loads(o_resp.choices[0].message.content)
             if parsed.get("dm_text"):
                 return {

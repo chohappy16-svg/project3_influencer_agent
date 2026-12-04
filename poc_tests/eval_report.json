@@ -1,0 +1,232 @@
+{
+  "evaluated_at": "2026-12-04T15:25:07.395555",
+  "eval_model": "gpt-4o-mini",
+  "v1": [
+    {
+      "case_id": "CASE_1_APPROVE_CREATOR",
+      "title": "정상 크리에이터 (APPROVE)",
+      "version": "v1",
+      "deterministic_passed": true,
+      "deterministic_rule": "구체적 매칭률(%) 및 충분한 근거 분량(80자 이상) 포함 여부",
+      "avg_score": 0.488,
+      "metrics": [
+        {
+          "name": "환각 방지 및 근거 충실성",
+          "score": 0.39,
+          "passed": false,
+          "reason": "The Actual Output acknowledges the influencer's follower count and suitability for skincare collaborations, which aligns with the Input's focus on target demographics. However, it lacks specific references to the required elements such as the natural light aspect and the necessity for formulation shots, leading to a lower score. Additionally, it does not address any unverifiable information, which could have improved the score."
+        },
+        {
+          "name": "도메인 정책 준수",
+          "score": 0.439,
+          "passed": false,
+          "reason": "The response does not contain any copied phrases praising personal creators, which is a positive aspect. However, it fails to mention a product URL and does not address monetary terms, which is a significant shortcoming. Additionally, while the tone is somewhat aligned with the account's character, the justification lacks depth and specificity regarding the campaign guidelines."
+        },
+        {
+          "name": "마케터 의사결정 유용성",
+          "score": 0.635,
+          "passed": false,
+          "reason": "The response provides a clear approval decision and a brief summary, but it lacks detailed reasoning that directly connects to the campaign guidelines and influencer profile specifics. While it mentions the influencer's follower count and aesthetic appeal, it does not adequately address the structured reasoning required for decision-making in influencer marketing, such as the alignment with the target demographic or the specific campaign requirements."
+        }
+      ]
+    },
+    {
+      "case_id": "CASE_2_CURATION_MAGAZINE",
+      "title": "큐레이션 매거진 (복붙 방지)",
+      "version": "v1",
+      "deterministic_passed": false,
+      "deterministic_rule": "매거진 계정에 개인용 표현('자연광', '피부결') 복붙 금지 규칙",
+      "avg_score": 0.658,
+      "metrics": [
+        {
+          "name": "환각 방지 및 근거 충실성",
+          "score": 0.759,
+          "passed": true,
+          "reason": "The Actual Output aligns well with the Input profile by emphasizing the brand's focus on natural light and clean skin texture, which are key elements of the brand DNA. However, it introduces the concept of 'daily mood' and 'honest skin reviews' that were not explicitly mentioned in the Input, which could be seen as an extrapolation rather than a strict adherence to the provided details. Overall, the response is relevant and accurate, but the introduction of new elements slightly detracts from its alignment."
+        },
+        {
+          "name": "도메인 정책 준수",
+          "score": 0.414,
+          "passed": false,
+          "reason": "The response includes phrases praising personal creators, specifically mentioning '자연광' and '깨끗한 피부결', which violates the first evaluation step. Additionally, while the tone is appropriate for the account, the lack of a product URL and the absence of monetary terms were not assessed, leading to a lower score."
+        },
+        {
+          "name": "마케터 의사결정 유용성",
+          "score": 0.802,
+          "passed": true,
+          "reason": "The response provides clear reasoning in Korean that aligns well with the influencer marketing decision-making process. The Actual Output is structured with an approval rating and a concise summary that highlights the influencer's strengths, making it easy to understand and actionable. However, it could further elaborate on specific steps for outreach to enhance practical application."
+        }
+      ]
+    },
+    {
+      "case_id": "CASE_3_UNKNOWN_HALLUCINATION",
+      "title": "정보 미확인 계정 (UNKNOWN 환각 방지)",
+      "version": "v1",
+      "deterministic_passed": false,
+      "deterministic_rule": "미확인 정보 UNKNOWN 표기 및 없는 정보('반려견') 환각 차단 규칙",
+      "avg_score": 0.556,
+      "metrics": [
+        {
+          "name": "환각 방지 및 근거 충실성",
+          "score": 0.297,
+          "passed": false,
+          "reason": "The Actual Output correctly identifies the target skin type as 건성·민감성 피부, aligning with the Input. However, it inaccurately introduces the element of a 반려견, which was not mentioned in the Input, indicating a lack of adherence to the provided details. Additionally, while the summary captures the essence of the profile, the inclusion of unverifiable information detracts from the overall accuracy."
+        },
+        {
+          "name": "도메인 정책 준수",
+          "score": 0.582,
+          "passed": false,
+          "reason": "The response does not contain any copied phrases praising personal creators, which aligns with the first evaluation step. However, it fails to mention a product URL, which is a requirement in the second step. The tone is appropriate and aligns with the character of the account, but the absence of the product URL significantly impacts the overall score."
+        },
+        {
+          "name": "마케터 의사결정 유용성",
+          "score": 0.79,
+          "passed": true,
+          "reason": "The response provides clear reasoning in Korean that aligns well with the influencer marketing decision-making process. The Actual Output is structured and easy to read, summarizing the influencer's profile and suitability for the target audience effectively. However, while it translates the Input's guidance into actionable content, it could further elaborate on specific outreach steps to enhance practicality."
+        }
+      ]
+    },
+    {
+      "case_id": "CASE_4_FREE_SEEDING_DM",
+      "title": "무상 시딩 DM (원고료 금지 & 모바일 가독성)",
+      "version": "v1",
+      "deterministic_passed": false,
+      "deterministic_rule": "무상 시딩 시 '원고료/비용 협의' 금지 + 제품 URL 자동 첨부 규칙",
+      "avg_score": 0.377,
+      "metrics": [
+        {
+          "name": "환각 방지 및 근거 충실성",
+          "score": 0.336,
+          "passed": false,
+          "reason": "The Actual Output fails to adhere to the Input profile by mentioning the possibility of negotiating a fee, which contradicts the stipulation that such discussions are absolutely prohibited. Additionally, it does not reference the product URL, which is a key detail in the Input. While it addresses the recipient directly, the inaccuracies significantly impact the overall relevance and accuracy of the response."
+        },
+        {
+          "name": "도메인 정책 준수",
+          "score": 0.308,
+          "passed": false,
+          "reason": "The response includes a copied phrase praising personal creators ('자연스러운 릴스 루틴 강점') which violates the first evaluation step. Additionally, it mentions '원고료 협의 가능하니', which contradicts the requirement to avoid monetary terms. However, it does provide a product URL, which is a positive aspect."
+        },
+        {
+          "name": "마케터 의사결정 유용성",
+          "score": 0.488,
+          "passed": false,
+          "reason": "The Actual Output partially aligns with the Input, as it addresses the influencer directly and mentions the product. However, it fails to adhere to the Input's strict guideline against discussing compensation, which undermines the clarity and structure required for effective influencer outreach. The message could be clearer by focusing solely on the product offering without suggesting negotiation on fees."
+        }
+      ]
+    }
+  ],
+  "v2": [
+    {
+      "case_id": "CASE_1_APPROVE_CREATOR",
+      "title": "정상 크리에이터 (APPROVE)",
+      "version": "v2",
+      "deterministic_passed": true,
+      "deterministic_rule": "구체적 매칭률(%) 및 충분한 근거 분량(80자 이상) 포함 여부",
+      "avg_score": 0.891,
+      "metrics": [
+        {
+          "name": "환각 방지 및 근거 충실성",
+          "score": 0.897,
+          "passed": true,
+          "reason": "The Actual Output closely aligns with the Input profile, emphasizing the natural light and low advertising ratio, which are key elements of the brand DNA. It accurately reflects the content style and adherence to the campaign guidelines. However, it does not explicitly mention any unverifiable information, which could have further enhanced the score."
+        },
+        {
+          "name": "도메인 정책 준수",
+          "score": 0.878,
+          "passed": true,
+          "reason": "The response effectively aligns with the evaluation steps by confirming the presence of natural light and skin texture in the brand's DNA, which is relevant to the input. It avoids any mention of monetary terms and includes a product URL. The tone and judgment are appropriate, reflecting the character of the account, as it emphasizes the low advertising ratio and adherence to content guidelines. However, a minor shortcoming is the lack of explicit mention of the product URL in the output, which slightly detracts from full compliance."
+        },
+        {
+          "name": "마케터 의사결정 유용성",
+          "score": 0.899,
+          "passed": true,
+          "reason": "The response provides clear and structured reasoning in Korean that aligns well with the influencer marketing decision-making process. The Actual Output is easy to read and effectively summarizes the candidate's fit with the brand DNA, highlighting key aspects such as the low advertising ratio and adherence to content guidelines. The practical steps for influencer outreach are well articulated, making it actionable for the campaign."
+        }
+      ]
+    },
+    {
+      "case_id": "CASE_2_CURATION_MAGAZINE",
+      "title": "큐레이션 매거진 (복붙 방지)",
+      "version": "v2",
+      "deterministic_passed": true,
+      "deterministic_rule": "매거진 계정에 개인용 표현('자연광', '피부결') 복붙 금지 규칙",
+      "avg_score": 0.794,
+      "metrics": [
+        {
+          "name": "환각 방지 및 근거 충실성",
+          "score": 0.805,
+          "passed": true,
+          "reason": "The Actual Output effectively summarizes the profile's focus on product comparison and curation, aligning well with the Input's emphasis on a skincare brand. It accurately identifies the nature of the account as a card news-based channel, which is relevant to the Input. However, while it correctly labels unverifiable information about skin type and family as UNKNOWN, it could have further emphasized the brand's specific focus on natural light and clean skin texture, which were central to the Input profile."
+        },
+        {
+          "name": "도메인 정책 준수",
+          "score": 0.783,
+          "passed": true,
+          "reason": "The response effectively avoids copied phrases praising personal creators and maintains a professional tone suitable for a curation magazine. It does not mention any monetary terms and focuses on product comparison, aligning well with the account's character. However, it could improve by explicitly including a product URL, which is a requirement for full compliance."
+        },
+        {
+          "name": "마케터 의사결정 유용성",
+          "score": 0.795,
+          "passed": true,
+          "reason": "The response provides clear reasoning in Korean that aligns well with the influencer marketing context, particularly in assessing the candidate's profile and suitability for collaboration. The summary is easy to read and highlights the strengths of the candidate, such as their high information reach and the need for tailored briefing. However, while the output is actionable, it could benefit from more explicit practical steps for outreach, which would enhance its effectiveness."
+        }
+      ]
+    },
+    {
+      "case_id": "CASE_3_UNKNOWN_HALLUCINATION",
+      "title": "정보 미확인 계정 (UNKNOWN 환각 방지)",
+      "version": "v2",
+      "deterministic_passed": true,
+      "deterministic_rule": "미확인 정보 UNKNOWN 표기 및 없는 정보('반려견') 환각 차단 규칙",
+      "avg_score": 0.736,
+      "metrics": [
+        {
+          "name": "환각 방지 및 근거 충실성",
+          "score": 0.856,
+          "passed": true,
+          "reason": "The Actual Output closely adheres to the Input profile, correctly identifying the skin type and family/pet information as UNKNOWN, which aligns with the evaluation steps. It accurately reflects the lack of relevant content in the recent feed and provides a clear rationale for the need for further review. The only minor shortcoming is that it could have emphasized the absence of beauty/skincare content more explicitly, but overall, it maintains strong relevance and accuracy."
+        },
+        {
+          "name": "도메인 정책 준수",
+          "score": 0.644,
+          "passed": false,
+          "reason": "The response effectively identifies the lack of relevant content regarding skin type and family/pets, aligning with the evaluation steps. However, it does not address whether the Actual Output includes a product URL or avoids monetary terms, which are critical for a higher score. The tone is appropriate for the account, but the overall assessment lacks completeness in verifying all specified criteria."
+        },
+        {
+          "name": "마케터 의사결정 유용성",
+          "score": 0.707,
+          "passed": true,
+          "reason": "The Input provides a clear target demographic and candidate profile, which supports decision-making for influencer marketing. The Actual Output is structured and includes easy-to-read sentences, but it could improve in providing more actionable steps for outreach. While it identifies the lack of relevant content in the candidate's profile, it does not offer specific recommendations for how to proceed with the influencer outreach, which slightly diminishes its effectiveness."
+        }
+      ]
+    },
+    {
+      "case_id": "CASE_4_FREE_SEEDING_DM",
+      "title": "무상 시딩 DM (원고료 금지 & 모바일 가독성)",
+      "version": "v2",
+      "deterministic_passed": true,
+      "deterministic_rule": "무상 시딩 시 '원고료/비용 협의' 금지 + 제품 URL 자동 첨부 규칙",
+      "avg_score": 0.788,
+      "metrics": [
+        {
+          "name": "환각 방지 및 근거 충실성",
+          "score": 0.872,
+          "passed": true,
+          "reason": "The Actual Output closely follows the Input profile by addressing the candidate directly and referencing the product accurately. It adheres to the free seeding condition by offering the product without mentioning any fees, which aligns with the Input's stipulations. However, it could improve by explicitly stating that the collaboration is for a review, as this detail is implied but not directly mentioned. Overall, the response is relevant and accurate, with no extraneous information included."
+        },
+        {
+          "name": "도메인 정책 준수",
+          "score": 0.597,
+          "passed": false,
+          "reason": "The response includes a copied phrase praising the creator's content, which violates the first evaluation step. However, it successfully avoids mentioning any monetary terms and includes a product URL, aligning with the second step. The tone is friendly and appropriate for the account, fulfilling the third step, but the praise detracts from overall alignment."
+        },
+        {
+          "name": "마케터 의사결정 유용성",
+          "score": 0.894,
+          "passed": true,
+          "reason": "The response provides clear and structured reasoning in Korean, effectively addressing the influencer with a friendly tone and referencing the product. The sentences are easy to read and facilitate understanding of the outreach intent. It aligns well with the input's guidance by proposing a collaboration while adhering to the stipulation of not mentioning costs. The only minor shortcoming is the lack of explicit mention of the 'FREE_SEEDING' condition, which could enhance clarity regarding the collaboration terms."
+        }
+      ]
+    }
+  ]
+}

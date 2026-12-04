@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 import models
 from database import ACTIVE_DB_MODE, SQLALCHEMY_DATABASE_URL, engine, get_db
 from routers import auth, campaigns, fulfillment
+from telemetry import install_metrics
 
 # 1. ORM 메타데이터 기반 기본 테이블 생성
 models.Base.metadata.create_all(bind=engine)
@@ -77,6 +78,9 @@ app = FastAPI(
     description="브랜드 인플루언서 섭외 의사결정 지원 SaaS 백엔드 API (스마트 매칭 검증 시스템)",
     version="1.0.0",
 )
+
+# Prometheus 운영 메트릭 계측 (/metrics 엔드포인트 및 AI/CRUD 라벨 분리)
+install_metrics(app)
 
 app.include_router(auth.router)
 app.include_router(campaigns.router)
