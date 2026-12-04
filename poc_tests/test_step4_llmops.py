@@ -32,6 +32,7 @@ def test_prometheus_endpoint_label_classification():
     assert classify_endpoint("/api/results/42/re-analyze") == "ai_analyze"
     assert classify_endpoint("/api/campaigns/1/discover") == "ai_discover"
     assert classify_endpoint("/api/results/42/fulfillment-check") == "ai_fulfillment"
+    assert classify_endpoint("/api/results/42/generate-dm") == "ai_dm"
     assert classify_endpoint("/api/results/42/outreach-dm") == "ai_dm"
     assert classify_endpoint("/api/campaigns") == "crud"
     assert classify_endpoint("/api/results/42/operations") == "crud"

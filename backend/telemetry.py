@@ -76,7 +76,7 @@ def classify_endpoint(path: str) -> Optional[str]:
             return "ai_analyze"
         if path.endswith("/fulfillment-check"):
             return "ai_fulfillment"
-        if path.endswith("/outreach-dm"):
+        if path.endswith("/generate-dm") or path.endswith("/outreach-dm"):
             return "ai_dm"
         return "crud"
     return None
