@@ -136,7 +136,7 @@ export default function AuthOnboardingPage({ onAuthSuccess }) {
   return (
     <div className="min-h-screen bg-brand-bg flex flex-col justify-between">
       {/* Top Header */}
-      <header className="w-full px-8 py-5 flex items-center justify-between">
+      <header className="w-full px-4 sm:px-8 py-4 sm:py-5 flex items-center justify-between gap-2">
         <BrandLogo />
         <span className="text-xs text-slate-400 font-medium">
           {step === 'form' ? '브랜드와 크리에이터, 더 정확한 연결' : '브랜드 설정 / 02'}
@@ -160,7 +160,7 @@ export default function AuthOnboardingPage({ onAuthSuccess }) {
 
         {/* P.2 & P.3: Login / Signup Card */}
         {step === 'form' && (
-          <div className="w-full max-w-[440px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-8">
+          <div className="w-full max-w-[440px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-8">
             <div className="mb-6">
               <h1 className="text-2xl font-bold text-brand-navy">
                 {mode === 'login' ? '다시 만나 반가워요' : '브랜드의 첫 기준을 만들어보세요'}
@@ -412,7 +412,7 @@ export default function AuthOnboardingPage({ onAuthSuccess }) {
 
         {/* P.4: Brand DNA Extracting Progress */}
         {step === 'extracting' && (
-          <div className="w-full max-w-[600px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-9">
+          <div className="w-full max-w-[600px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-9">
             <div className="text-[11px] font-bold tracking-widest text-slate-400 uppercase mb-2">
               BRAND INTELLIGENCE
             </div>
@@ -484,7 +484,7 @@ export default function AuthOnboardingPage({ onAuthSuccess }) {
 
         {/* P.5: Brand DNA Confirm */}
         {step === 'dna_confirm' && signupResult && (
-          <div className="w-full max-w-[620px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-9">
+          <div className="w-full max-w-[620px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-9">
             <div className="text-[11px] font-bold tracking-widest text-slate-400 uppercase mb-2">
               BRAND INTELLIGENCE
             </div>
@@ -540,7 +540,7 @@ export default function AuthOnboardingPage({ onAuthSuccess }) {
         )}
       </main>
 
-      <footer className="w-full px-8 py-5 flex items-center justify-between text-xs text-slate-400">
+      <footer className="w-full px-4 sm:px-8 py-4 sm:py-5 flex flex-col sm:flex-row items-center justify-between gap-1 text-xs text-slate-400">
         <span>© 2026 InfluenceOps</span>
         <div className="flex items-center gap-4">
           <button type="button" onClick={() => setTermsModalTab('terms')} className="hover:text-slate-600">

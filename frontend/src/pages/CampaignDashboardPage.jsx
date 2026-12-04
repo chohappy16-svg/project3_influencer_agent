@@ -290,7 +290,7 @@ export default function CampaignDashboardPage({
               <h2 className="text-base font-bold text-brand-navy">캠페인 목록</h2>
               <span className="text-xs font-semibold text-slate-400">{campaigns.length}</span>
             </div>
-            <div className="relative w-64">
+            <div className="relative w-full sm:w-64">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -379,7 +379,7 @@ export default function CampaignDashboardPage({
                   return (
                     <div
                       key={camp.id}
-                      className="py-4 px-2 rounded-xl flex items-center justify-between gap-4 flex-nowrap bg-slate-50/40"
+                      className="py-4 px-2 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/40"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-bold text-slate-600 truncate">{camp.title}</div>
@@ -415,7 +415,7 @@ export default function CampaignDashboardPage({
                   <div
                     key={camp.id}
                     onClick={() => onSelectCampaign(camp, hasCandidates ? 'results' : 'upload')}
-                    className="py-4 px-2 hover:bg-slate-50/80 rounded-xl transition cursor-pointer flex items-center justify-between gap-3 flex-nowrap"
+                    className="py-4 px-2 hover:bg-slate-50/80 rounded-xl transition cursor-pointer flex flex-col xl:flex-row xl:items-center justify-between gap-3"
                   >
                     <div className="min-w-0 flex-1 flex items-center gap-3">
                       <div className="w-11 h-11 rounded-xl border border-slate-200 bg-slate-50 shrink-0 overflow-hidden flex items-center justify-center">
@@ -461,6 +461,8 @@ export default function CampaignDashboardPage({
                       </div>
                     </div>
 
+                    {/* Badges & Action Icons (wraps cleanly on mobile/tablet) */}
+                    <div className="flex flex-wrap items-center gap-2 xl:shrink-0 pl-14 xl:pl-0">
                     {/* Period & Adjust Button */}
                     <button
                       type="button"
@@ -553,6 +555,7 @@ export default function CampaignDashboardPage({
                         onClick={() => onSelectCampaign(camp, hasCandidates ? 'results' : 'upload')}
                         className="w-4 h-4 text-slate-300 cursor-pointer shrink-0"
                       />
+                    </div>
                     </div>
                   </div>
                 );

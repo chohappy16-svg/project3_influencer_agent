@@ -25,7 +25,7 @@ export function InfoTooltip({ title, children, position = 'bottom', align = 'cen
       <HelpCircle className="w-3.5 h-3.5 text-slate-400 hover:text-brand-sky cursor-help transition" />
       {open && (
         <div
-          className={`absolute ${vertClasses} ${horizClasses} z-50 w-64 bg-brand-navy text-white text-[11px] font-normal leading-relaxed rounded-xl p-3 shadow-2xl border border-slate-700 whitespace-normal text-left pointer-events-none`}
+          className={`absolute ${vertClasses} ${horizClasses} z-50 w-56 sm:w-64 max-w-[calc(100vw-2rem)] bg-brand-navy text-white text-[11px] font-normal leading-relaxed rounded-xl p-3 shadow-2xl border border-slate-700 whitespace-normal text-left pointer-events-none`}
         >
           {title && <div className="font-bold text-brand-sky mb-1">{title}</div>}
           <div className="text-slate-200 space-y-1">{children}</div>

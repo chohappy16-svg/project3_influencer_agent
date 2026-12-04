@@ -267,7 +267,7 @@ export default function CandidateDetailPage({
       </div>
 
       {/* 3-Tab Switcher: AI 사전 분석 | 섭외 · 배송 · 일정 | 사후 콘텐츠 검수 */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-1.5 inline-flex flex-wrap gap-1">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-1.5 flex sm:inline-flex items-center gap-1 overflow-x-auto max-w-full">
         {[
           { id: 'analysis', label: '1. AI 사전 분석' },
           { id: 'operations', label: '2. 섭외 · 배송 · 일정' },

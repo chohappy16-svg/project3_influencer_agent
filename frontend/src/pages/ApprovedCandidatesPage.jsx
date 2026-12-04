@@ -140,7 +140,7 @@ export default function ApprovedCandidatesPage({ user, campaigns, onSelectDetail
             ))}
           </select>
 
-          <div className="relative w-64">
+          <div className="relative w-full sm:w-64">
             <Search className="w-4 h-4 text-emerald-100 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"

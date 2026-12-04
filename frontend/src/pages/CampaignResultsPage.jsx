@@ -597,7 +597,7 @@ export default function CampaignResultsPage({
               </button>
             </div>
 
-            <div className="relative w-56 sm:w-64">
+            <div className="relative w-full sm:w-64">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -932,7 +932,7 @@ export default function CampaignResultsPage({
 
       {/* Feature Discovery Coaching Nudge (Bottom-Right) */}
       {showCompareNudge && compareCandidates.length === 0 && (
-        <div className="fixed bottom-6 right-6 z-40 w-80 bg-brand-navy text-white rounded-2xl shadow-2xl border border-sky-400/30 p-4 flex items-start gap-3 animate-fade-in">
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-40 sm:w-80 bg-brand-navy text-white rounded-2xl shadow-2xl border border-sky-400/30 p-4 flex items-start gap-3 animate-fade-in">
           <div className="w-8 h-8 rounded-xl bg-brand-sky/20 border border-brand-sky/30 flex items-center justify-center shrink-0 mt-0.5">
             <Scale className="w-4 h-4 text-brand-sky" />
           </div>
@@ -957,7 +957,7 @@ export default function CampaignResultsPage({
 
       {/* Dedicated Floating Compare Dock (Bottom-Right) */}
       {compareCandidates.length > 0 && (
-        <div className="fixed bottom-6 right-6 z-40 w-72 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-40 sm:w-72 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
           <div className="bg-brand-navy text-white px-4 py-2.5 flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-bold">
               <Scale className="w-3.5 h-3.5 text-brand-sky" />
