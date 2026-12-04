@@ -30,6 +30,8 @@ from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
 import schemas
+from observability import observe_llm, propagate_trace_context, update_generation_metrics
+from telemetry import record_llm_usage
 from services.influencer_analyzer import _encode_image_bytes_b64
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
@@ -147,6 +149,7 @@ async def _download_post_images_b64(urls: List[str]) -> List[str]:
     return out
 
 
+@observe_llm(name="post_campaign_fulfillment_check", as_type="generation")
 async def run_fulfillment_check(
     instagram_id: str,
     product_name: str,
@@ -208,6 +211,21 @@ async def run_fulfillment_check(
                 response_format=schemas.FulfillmentReportSchema,
                 temperature=0.1,
             )
+            f_usage = resp.usage
+            f_pt = int(f_usage.prompt_tokens if f_usage else 1200)
+            f_ct = int(f_usage.completion_tokens if f_usage else 350)
+            f_usd = (f_pt * 2.50 + f_ct * 10.00) / 1_000_000
+            with propagate_trace_context(
+                session_id=f"fulfillment-{instagram_id.strip().lstrip('@').lower()}",
+                metadata={"prompt_version": "fulfillment_v1_3sec_pas_cta"},
+            ):
+                update_generation_metrics(
+                    "gpt-4o-2024-08-06",
+                    f_pt,
+                    f_ct,
+                    {"prompt_version": "fulfillment_v1_3sec_pas_cta"},
+                )
+            record_llm_usage("gpt-4o-2024-08-06", f_pt, f_ct, f_usd)
             if resp.choices[0].message.parsed:
                 return resp.choices[0].message.parsed
         except Exception:

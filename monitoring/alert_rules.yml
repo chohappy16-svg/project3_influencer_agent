@@ -1,0 +1,35 @@
+groups:
+  - name: influenceops-alerts
+    rules:
+      - alert: InfluenceOpsBackendDown
+        expr: up{job=~"influenceops-.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "InfluenceOps FastAPI 지표 수집 실패 ({{ $labels.job }})"
+
+      - alert: InfluenceOpsHighErrorRate
+        expr: |
+          (
+            sum(rate(influenceops_requests_total{outcome="error"}[5m]))
+            /
+            clamp_min(sum(rate(influenceops_requests_total[5m])), 1e-9)
+          ) > 0.05
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "InfluenceOps 최근 5분 API 오류율이 5%를 초과했습니다."
+
+      - alert: InfluenceOpsSlowAIAnalyze
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(influenceops_request_duration_seconds_bucket{endpoint="ai_analyze"}[5m]))
+          ) > 30
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AI 분석(ai_analyze) p95 응답 시간이 30초를 초과했습니다."
