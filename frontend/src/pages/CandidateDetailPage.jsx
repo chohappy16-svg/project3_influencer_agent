@@ -29,7 +29,7 @@ import {
   ArrowRight,
   Mail,
 } from 'lucide-react';
-import { FitStatusBadge, ApprovalStateBadge } from '../components/StatusBadge';
+import { FitStatusBadge, ApprovalStateBadge, AiCreatorBadge } from '../components/StatusBadge';
 import { InfoTooltip } from '../components/InfoTooltip';
 import OutreachDmModal from '../components/OutreachDmModal';
 import {
@@ -206,6 +206,10 @@ export default function CandidateDetailPage({
               <ExternalLink className="w-4 h-4 text-slate-400" />
             </a>
             <FitStatusBadge status={detail.fit_status} tooltipText={detail.one_line_verdict} />
+            <AiCreatorBadge
+              authenticity={detail.creator_authenticity}
+              note={detail.authenticity_note}
+            />
             <ApprovalStateBadge state={detail.approval_state} />
             <NegotiationBadge status={detail.negotiation_status} />
             <DueDateBadge dueDate={detail.due_date} isHumanConfirmed={detail.is_human_confirmed} />
@@ -215,6 +219,24 @@ export default function CandidateDetailPage({
             인스타그램 / 팔로워 {detail.followers_count?.toLocaleString() || 0}명 / 게시물{' '}
             {detail.posts_count?.toLocaleString() || 0}개 / {detail.influencer_tier}
           </div>
+          {(detail.creator_authenticity === 'AI_CREATOR' ||
+            detail.creator_authenticity === 'AI_SUSPECTED') && (
+            <div
+              className={`mt-2 px-3 py-2 rounded-xl border text-xs font-medium ${
+                detail.creator_authenticity === 'AI_CREATOR'
+                  ? 'bg-violet-50 border-violet-200 text-violet-800'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+              }`}
+            >
+              <strong>
+                {detail.creator_authenticity === 'AI_CREATOR'
+                  ? '🤖 AI 크리에이터 판별 안내:'
+                  : '⚠️ AI 생성 의심 안내:'}
+              </strong>{' '}
+              {detail.authenticity_note ||
+                '가상인간 또는 AI 생성 이미지/영상 비중이 감지되었습니다. 캠페인 목적(실사 후기 vs 정보성)에 따라 섭외 여부를 판단해 주세요.'}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-6">

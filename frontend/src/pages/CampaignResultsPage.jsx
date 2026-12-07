@@ -34,8 +34,9 @@ import {
   Mail,
   RefreshCw,
   Gift,
+  Bot,
 } from 'lucide-react';
-import { FitStatusBadge, ApprovalStateBadge } from '../components/StatusBadge';
+import { FitStatusBadge, ApprovalStateBadge, AiCreatorBadge } from '../components/StatusBadge';
 import { InfoTooltip } from '../components/InfoTooltip';
 import OutreachDmModal from '../components/OutreachDmModal';
 import BatchOutreachDmModal from '../components/BatchOutreachDmModal';
@@ -67,6 +68,7 @@ export default function CampaignResultsPage({
 }) {
   const [statusTab, setStatusTab] = useState('APPROVE');
   const [freeSeedingOnly, setFreeSeedingOnly] = useState(false);
+  const [hideAiCreators, setHideAiCreators] = useState(false);
   const [sortBy, setSortBy] = useState('latest'); // 'latest' | 'match'
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
@@ -229,6 +231,9 @@ export default function CampaignResultsPage({
   };
 
   const freeSeedingCount = sortedResults.filter(isFreeSeedingCandidate).length;
+  const isAiCreatorCandidate = (r) =>
+    r.creator_authenticity === 'AI_CREATOR' || r.creator_authenticity === 'AI_SUSPECTED';
+  const aiCreatorCount = sortedResults.filter(isAiCreatorCandidate).length;
 
   const filtered = sortedResults.filter((r) => {
     const matchText =
@@ -237,6 +242,7 @@ export default function CampaignResultsPage({
       (r.full_name || '').toLowerCase().includes(searchTerm.toLowerCase());
     if (!matchText) return false;
     if (freeSeedingOnly && !isFreeSeedingCandidate(r)) return false;
+    if (hideAiCreators && isAiCreatorCandidate(r)) return false;
 
     if (statusTab === 'APPROVE') return r.fit_status === 'APPROVE';
     if (statusTab === 'CREATIVE_EXCEPTION') return r.fit_status === 'CREATIVE_EXCEPTION';
@@ -615,6 +621,21 @@ export default function CampaignResultsPage({
               <Gift className="w-3.5 h-3.5" />
               무상 시딩 가능 ({freeSeedingCount})
             </button>
+
+            {/* AI 크리에이터 숨기기/보기 토글 */}
+            <button
+              type="button"
+              onClick={() => setHideAiCreators((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1 border transition ${
+                hideAiCreators
+                  ? 'bg-violet-50 border-violet-500 text-violet-800 shadow-xs'
+                  : 'bg-white border-slate-200 text-slate-600 hover:border-violet-300 hover:text-violet-700'
+              }`}
+              title="AI 크리에이터 및 AI 생성 의심 계정을 목록에서 숨기거나 다시 표시합니다"
+            >
+              <Bot className="w-3.5 h-3.5" />
+              {hideAiCreators ? `AI 계정 숨김 (${aiCreatorCount})` : `AI 계정 숨기기 (${aiCreatorCount})`}
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -739,6 +760,10 @@ export default function CampaignResultsPage({
                                 @{r.instagram_id}
                               </span>
                               <ApprovalStateBadge state={r.approval_state} />
+                              <AiCreatorBadge
+                                authenticity={r.creator_authenticity}
+                                note={r.authenticity_note}
+                              />
                             </div>
                             <div className="text-[11px] text-slate-400 truncate mt-0.5">
                               {r.full_name || r.influencer_tier} · 팔로워 {formatFollowers(r.followers_count)}
@@ -961,6 +986,10 @@ export default function CampaignResultsPage({
                               <span className="font-bold text-brand-navy group-hover:text-brand-sky">
                                 @{r.instagram_id}
                               </span>
+                              <AiCreatorBadge
+                                authenticity={r.creator_authenticity}
+                                note={r.authenticity_note}
+                              />
                               <NegotiationBadge status={r.negotiation_status} />
                               <DueDateBadge dueDate={r.due_date} isHumanConfirmed={r.is_human_confirmed} />
                             </div>

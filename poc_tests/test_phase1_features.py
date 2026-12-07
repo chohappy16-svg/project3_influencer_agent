@@ -295,6 +295,54 @@ def test_grid_collage_and_quality_guardrails():
     assert guarded_life.fit_status == "APPROVE"
     assert guarded_life.overall_match_percentage == 84
 
+    # 6) AI 크리에이터 + 실사 후기 전용(EXCLUDE_AI_CREATOR) -> 강제 REJECT (35% 이하)
+    ai_creator_eval = schemas.InfluencerAIOutputSchema(
+        overall_match_percentage=85,
+        fit_status="APPROVE",
+        one_line_verdict="AI 가상 모델 화보 중심 계정입니다.",
+        feed_coherence="FOCUSED_NICHE",
+        ad_saturation="LOW",
+        creator_authenticity="AI_CREATOR",
+        authenticity_note="프로필에 가상인간 AI 모델 명시",
+        rationale_bullets=["AI 생성 비주얼 퀄리티 높음"],
+        media_analysis=[
+            schemas.FrameAnalysisItem(
+                aesthetic_score=8,
+                texture_rendering="MODERATE_EDIT",
+                lifestyle_context="BEAUTY_HIGH_INVOLVEMENT",
+                scene_type_kr="AI 생성 화보 컷",
+            )
+        ],
+    )
+    guarded_ai_exclude = _apply_quality_and_coherence_guardrail(
+        ai_creator_eval.model_copy(deep=True),
+        {"ad_count": 0, "total_captions": 5, "ad_ratio_pct": 0.0},
+        ai_creator_policy="EXCLUDE_AI_CREATOR",
+    )
+    assert guarded_ai_exclude.fit_status == "REJECT"
+    assert guarded_ai_exclude.overall_match_percentage <= 35
+
+    # 7) AI 크리에이터 + 정보성/콘텐츠 협업 허용(ALLOW_AI_CREATOR) -> 감점 없이 APPROVE 유지
+    guarded_ai_allow = _apply_quality_and_coherence_guardrail(
+        ai_creator_eval.model_copy(deep=True),
+        {"ad_count": 0, "total_captions": 5, "ad_ratio_pct": 0.0},
+        ai_creator_policy="ALLOW_AI_CREATOR",
+    )
+    assert guarded_ai_allow.fit_status == "APPROVE"
+    assert guarded_ai_allow.overall_match_percentage == 85
+    assert guarded_ai_allow.creator_authenticity == "AI_CREATOR"
+
+    # 8) AI 생성 의심(AI_SUSPECTED) -> 자동 탈락 금지 (경고 배지용)
+    ai_suspected_eval = ai_creator_eval.model_copy(deep=True)
+    ai_suspected_eval.creator_authenticity = "AI_SUSPECTED"
+    guarded_suspected = _apply_quality_and_coherence_guardrail(
+        ai_suspected_eval,
+        {"ad_count": 0, "total_captions": 5, "ad_ratio_pct": 0.0},
+        ai_creator_policy="EXCLUDE_AI_CREATOR",
+    )
+    assert guarded_suspected.fit_status == "APPROVE"
+    assert guarded_suspected.creator_authenticity == "AI_SUSPECTED"
+
 
 # ==============================================================================
 # 4. REST API E2E 엔드포인트 연동 테스트 (FastAPI TestClient)

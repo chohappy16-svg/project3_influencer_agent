@@ -61,6 +61,20 @@ class InfluencerAIOutputSchema(BaseModel):
             "LOW_QUALITY_AD(성의 없는 의무성 협찬·체험단 도배 -> 부적합) | UNKNOWN"
         ),
     )
+    creator_authenticity: Literal["HUMAN_REAL", "AI_SUSPECTED", "AI_CREATOR"] = Field(
+        default="HUMAN_REAL",
+        description=(
+            "크리에이터 실존성 판별 (보수적 기준): "
+            "HUMAN_REAL(실존 인물 기반 — 자막/보이스오버/컷편집 등 편집 보조 AI 사용도 반드시 HUMAN_REAL) | "
+            "AI_SUSPECTED(가상 캐릭터·AI 생성 화보/영상 비중이 높아 실사 신뢰도 육안 확인 필요) | "
+            "AI_CREATOR(바이오·캡션에 가상인간/AI 모델/AI 아티스트를 명시하거나 피드 전반이 AI 생성 캐릭터·영상으로 구성된 계정)"
+        ),
+    )
+    authenticity_note: Optional[str] = Field(
+        default=None,
+        max_length=120,
+        description="AI_CREATOR 또는 AI_SUSPECTED 판정 시에만 작성하는 1줄 근거 (HUMAN_REAL이면 빈 값 또는 생략)",
+    )
 
     expected_collisions: List[str] = Field(default_factory=list)
     rationale_bullets: List[str] = Field(..., min_length=1, max_length=4)
@@ -157,6 +171,10 @@ class CampaignCreate(BaseModel):
     product_url: Optional[str] = Field(default=None, examples=["https://brand.com/products/cica-ampoule"])
     product_image_url: Optional[str] = Field(default=None, examples=["https://brand.com/images/cica-ampoule.jpg"])
     preferred_format: str = Field(default="MIXED", examples=["REELS"])
+    ai_creator_policy: Literal["EXCLUDE_AI_CREATOR", "ALLOW_AI_CREATOR"] = Field(
+        default="EXCLUDE_AI_CREATOR",
+        description="AI 크리에이터 허용 정책: EXCLUDE_AI_CREATOR(실사 후기 전용, 기본) | ALLOW_AI_CREATOR(정보성/콘텐츠 협업 허용)",
+    )
     status: str = Field(default="READY", examples=["READY"])
     start_date: Optional[str] = Field(default=None, examples=["2026-11-19"])
     end_date: Optional[str] = Field(default=None, examples=["2026-12-19"])
@@ -179,6 +197,7 @@ class CampaignUpdate(BaseModel):
     product_name: Optional[str] = None
     product_url: Optional[str] = None
     product_image_url: Optional[str] = None
+    ai_creator_policy: Optional[Literal["EXCLUDE_AI_CREATOR", "ALLOW_AI_CREATOR"]] = None
     status: Optional[str] = None
     start_date: Optional[str] = None
     end_date: Optional[str] = None
@@ -194,6 +213,7 @@ class CampaignResponse(BaseModel):
     product_url: Optional[str] = None
     product_image_url: Optional[str] = None
     preferred_format: Optional[str] = "MIXED"
+    ai_creator_policy: Optional[str] = "EXCLUDE_AI_CREATOR"
     status: Optional[str] = "READY"
     start_date: Optional[str] = None
     end_date: Optional[str] = None
@@ -225,6 +245,8 @@ class InfluencerResultItem(BaseModel):
     skin_type: str
     family_pet_exposure: str
     communication_authenticity: str
+    creator_authenticity: str = "HUMAN_REAL"
+    authenticity_note: Optional[str] = None
     one_line_verdict: Optional[str] = None
     rationale_bullets: List[str] = Field(default_factory=list)
     thumbnails: List[str] = Field(default_factory=list)
@@ -291,6 +313,8 @@ class CompareCandidateItem(BaseModel):
     skin_type: str
     family_pet_exposure: str
     communication_authenticity: str
+    creator_authenticity: str = "HUMAN_REAL"
+    authenticity_note: Optional[str] = None
     one_line_verdict: Optional[str] = None
     rationale_bullets: List[str] = Field(default_factory=list)
     media_analysis: List[dict] = Field(default_factory=list)

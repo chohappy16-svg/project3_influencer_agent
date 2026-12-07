@@ -193,6 +193,7 @@ async def create_campaign(
         product_url=req.product_url,
         product_image_url=image_url,
         preferred_format=req.preferred_format or "MIXED",
+        ai_creator_policy=req.ai_creator_policy or "EXCLUDE_AI_CREATOR",
         status=req.status or "READY",
         start_date=req.start_date,
         end_date=req.end_date,
@@ -267,6 +268,8 @@ async def update_campaign(
             campaign.product_image_url = extracted
     if req.product_image_url is not None:
         campaign.product_image_url = req.product_image_url
+    if req.ai_creator_policy is not None:
+        campaign.ai_creator_policy = req.ai_creator_policy
     if req.status is not None:
         campaign.status = req.status
     if req.start_date is not None:
@@ -414,6 +417,7 @@ async def upload_and_analyze_candidates(
         brand_dna=brand_dna_text,
         campaign_appeal=campaign.campaign_appeal,
         preferred_format=getattr(campaign, "preferred_format", None) or "MIXED",
+        ai_creator_policy=getattr(campaign, "ai_creator_policy", None) or "EXCLUDE_AI_CREATOR",
     )
 
     saved_items: List[schemas.InfluencerResultItem] = []
@@ -444,6 +448,8 @@ async def upload_and_analyze_candidates(
             skin_type=rdata["skin_type"],
             family_pet_exposure=rdata["family_pet_exposure"],
             communication_authenticity=rdata["communication_authenticity"],
+            creator_authenticity=rdata.get("creator_authenticity") or "HUMAN_REAL",
+            authenticity_note=rdata.get("authenticity_note"),
             one_line_verdict=rdata["one_line_verdict"],
             rationale_json=json.dumps(rdata["rationale_bullets"], ensure_ascii=False),
             media_analysis_json=rdata["media_analysis_json"],
@@ -497,6 +503,8 @@ async def upload_and_analyze_candidates(
                 skin_type=db_result.skin_type,
                 family_pet_exposure=db_result.family_pet_exposure,
                 communication_authenticity=db_result.communication_authenticity,
+                creator_authenticity=getattr(db_result, "creator_authenticity", None) or "HUMAN_REAL",
+                authenticity_note=getattr(db_result, "authenticity_note", None),
                 one_line_verdict=db_result.one_line_verdict,
                 rationale_bullets=rdata["rationale_bullets"],
                 thumbnails=json.loads(rdata["thumbnails_json"]) if rdata.get("thumbnails_json") else [],
@@ -974,6 +982,8 @@ async def refresh_campaign_account_status(
                 skin_type=r.skin_type,
                 family_pet_exposure=r.family_pet_exposure,
                 communication_authenticity=r.communication_authenticity,
+                creator_authenticity=getattr(r, "creator_authenticity", None) or "HUMAN_REAL",
+                authenticity_note=getattr(r, "authenticity_note", None),
                 one_line_verdict=r.one_line_verdict,
                 rationale_bullets=bullets,
                 thumbnails=thumbs,
@@ -1247,6 +1257,7 @@ async def analyze_discovered_influencers(
         brand_dna=brand_dna_text,
         campaign_appeal=campaign.campaign_appeal,
         preferred_format=getattr(campaign, "preferred_format", None) or "MIXED",
+        ai_creator_policy=getattr(campaign, "ai_creator_policy", None) or "EXCLUDE_AI_CREATOR",
     )
 
     saved_items: List[schemas.InfluencerResultItem] = []
@@ -1277,6 +1288,8 @@ async def analyze_discovered_influencers(
             skin_type=rdata["skin_type"],
             family_pet_exposure=rdata["family_pet_exposure"],
             communication_authenticity=rdata["communication_authenticity"],
+            creator_authenticity=rdata.get("creator_authenticity") or "HUMAN_REAL",
+            authenticity_note=rdata.get("authenticity_note"),
             one_line_verdict=rdata["one_line_verdict"],
             rationale_json=json.dumps(rdata["rationale_bullets"], ensure_ascii=False),
             media_analysis_json=rdata["media_analysis_json"],
@@ -1330,6 +1343,8 @@ async def analyze_discovered_influencers(
                 skin_type=db_result.skin_type,
                 family_pet_exposure=db_result.family_pet_exposure,
                 communication_authenticity=db_result.communication_authenticity,
+                creator_authenticity=getattr(db_result, "creator_authenticity", None) or "HUMAN_REAL",
+                authenticity_note=getattr(db_result, "authenticity_note", None),
                 one_line_verdict=db_result.one_line_verdict,
                 rationale_bullets=rdata["rationale_bullets"],
                 thumbnails=json.loads(rdata["thumbnails_json"]) if rdata.get("thumbnails_json") else [],
@@ -1433,6 +1448,8 @@ def get_campaign_results(
                 skin_type=r.skin_type,
                 family_pet_exposure=r.family_pet_exposure,
                 communication_authenticity=r.communication_authenticity,
+                creator_authenticity=getattr(r, "creator_authenticity", None) or "HUMAN_REAL",
+                authenticity_note=getattr(r, "authenticity_note", None),
                 one_line_verdict=r.one_line_verdict,
                 rationale_bullets=bullets,
                 thumbnails=thumbs,
@@ -1526,6 +1543,8 @@ def compare_candidates(
                 skin_type=r.skin_type,
                 family_pet_exposure=r.family_pet_exposure,
                 communication_authenticity=r.communication_authenticity,
+                creator_authenticity=getattr(r, "creator_authenticity", None) or "HUMAN_REAL",
+                authenticity_note=getattr(r, "authenticity_note", None),
                 one_line_verdict=r.one_line_verdict,
                 rationale_bullets=bullets,
                 media_analysis=media_list,
@@ -1694,6 +1713,7 @@ async def reanalyze_result_in_campaign(
         brand_dna=brand_dna_text,
         target_campaign_appeal=target_campaign.campaign_appeal or "",
         target_preferred_format=target_campaign.preferred_format or "MIXED",
+        target_ai_creator_policy=getattr(target_campaign, "ai_creator_policy", None) or "EXCLUDE_AI_CREATOR",
     )
 
     if existing_in_target:
@@ -1706,6 +1726,8 @@ async def reanalyze_result_in_campaign(
         target_record.skin_type = new_eval["skin_type"]
         target_record.family_pet_exposure = new_eval["family_pet_exposure"]
         target_record.communication_authenticity = new_eval["communication_authenticity"]
+        target_record.creator_authenticity = new_eval.get("creator_authenticity") or "HUMAN_REAL"
+        target_record.authenticity_note = new_eval.get("authenticity_note")
         target_record.one_line_verdict = new_eval["one_line_verdict"]
         target_record.rationale_json = json.dumps(new_eval["rationale_bullets"], ensure_ascii=False)
         target_record.media_analysis_json = new_eval["media_analysis_json"]
@@ -1727,6 +1749,8 @@ async def reanalyze_result_in_campaign(
             skin_type=new_eval["skin_type"],
             family_pet_exposure=new_eval["family_pet_exposure"],
             communication_authenticity=new_eval["communication_authenticity"],
+            creator_authenticity=new_eval.get("creator_authenticity") or "HUMAN_REAL",
+            authenticity_note=new_eval.get("authenticity_note"),
             one_line_verdict=new_eval["one_line_verdict"],
             rationale_json=json.dumps(new_eval["rationale_bullets"], ensure_ascii=False),
             media_analysis_json=new_eval["media_analysis_json"],
@@ -1769,6 +1793,8 @@ async def reanalyze_result_in_campaign(
         skin_type=target_record.skin_type,
         family_pet_exposure=target_record.family_pet_exposure,
         communication_authenticity=target_record.communication_authenticity,
+        creator_authenticity=getattr(target_record, "creator_authenticity", None) or "HUMAN_REAL",
+        authenticity_note=getattr(target_record, "authenticity_note", None),
         one_line_verdict=target_record.one_line_verdict,
         rationale_bullets=bullets,
         thumbnails=thumbs,

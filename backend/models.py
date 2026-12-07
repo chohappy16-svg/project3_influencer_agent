@@ -75,6 +75,7 @@ class Campaign(Base):
     product_url = Column(String(500), nullable=True)          # 제품 공식 판매/홍보 링크
     product_image_url = Column(String(500), nullable=True)    # 대표 썸네일 이미지 URL (자동 추출 또는 직접 지정)
     preferred_format = Column(String(30), default="MIXED")    # 희망 포맷: MIXED(자유) | REELS(릴스) | FEED(피드)
+    ai_creator_policy = Column(String(30), default="EXCLUDE_AI_CREATOR")  # AI 크리에이터 정책: EXCLUDE_AI_CREATOR(실사 전용) | ALLOW_AI_CREATOR(허용)
     status = Column(String(30), default="READY", index=True)  # 상태: READY(준비/분석) | IN_PROGRESS(진행 중) | COMPLETED(종료)
     start_date = Column(String(20), nullable=True)            # 시작일 (YYYY-MM-DD)
     end_date = Column(String(20), nullable=True)              # 종료일 (YYYY-MM-DD)
@@ -128,6 +129,8 @@ class InfluencerResult(Base):
     skin_type = Column(String(40), default="UNKNOWN")
     family_pet_exposure = Column(String(40), default="UNKNOWN")
     communication_authenticity = Column(String(40), default="UNKNOWN")
+    creator_authenticity = Column(String(30), default="HUMAN_REAL", index=True)  # HUMAN_REAL | AI_SUSPECTED | AI_CREATOR
+    authenticity_note = Column(Text, nullable=True)                               # AI 크리에이터 / 실사 진정성 판별 근거 1줄 요약
 
     one_line_verdict = Column(Text, nullable=True)            # 한 줄 핵심 판정 코멘트
     rationale_json = Column(Text, nullable=True)              # 판정 근거 불릿 포인트 JSON

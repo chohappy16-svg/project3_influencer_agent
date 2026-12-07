@@ -48,6 +48,9 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
   const [productUrl, setProductUrl] = useState(template?.product_url || '');
   const [channel, setChannel] = useState('인스타그램');
   const [preferredFormat, setPreferredFormat] = useState(template?.preferred_format || 'MIXED');
+  const [aiCreatorPolicy, setAiCreatorPolicy] = useState(
+    template?.ai_creator_policy || 'EXCLUDE_AI_CREATOR'
+  );
   const [startDate, setStartDate] = useState(formatDateInput(today));
   const [endDate, setEndDate] = useState(formatDateInput(defaultEnd));
 
@@ -64,6 +67,7 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
       setProductName(template.product_name || '');
       setProductUrl(template.product_url || '');
       setPreferredFormat(template.preferred_format || 'MIXED');
+      setAiCreatorPolicy(template.ai_creator_policy || 'EXCLUDE_AI_CREATOR');
       const p = parseAppealLines(template.campaign_appeal);
       setG1(p.g1);
       setG2(p.g2);
@@ -160,6 +164,7 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
         product_url: productUrl.trim() || null,
         product_image_url: productImageUrl.trim() || null,
         preferred_format: preferredFormat,
+        ai_creator_policy: aiCreatorPolicy,
         status: 'READY',
         start_date: startDate,
         end_date: endDate,
@@ -368,6 +373,46 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
                       onClick={() => setPreferredFormat(opt.id)}
                       className={`text-left p-3.5 rounded-xl border transition ${
                         preferredFormat === opt.id
+                          ? 'border-brand-sky bg-sky-50/70 ring-1 ring-brand-sky'
+                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-brand-navy flex items-center gap-1.5">
+                        <span>{opt.emoji}</span>
+                        <span>{opt.label}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1 leading-snug">{opt.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* AI 크리에이터 허용 정책 선택 */}
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
+                  AI 크리에이터(가상인간·AI 생성 영상) 정책
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      id: 'EXCLUDE_AI_CREATOR',
+                      emoji: '🛡️',
+                      label: '실사 후기 전용 (기본)',
+                      desc: '가상인간·AI 생성 영상 계정은 자동 부적합 처리 (자막·컷편집 등 보조 AI는 정상 통과)',
+                    },
+                    {
+                      id: 'ALLOW_AI_CREATOR',
+                      emoji: '🤖',
+                      label: 'AI 크리에이터 허용 (정보성/콘텐츠)',
+                      desc: 'AI 크리에이터도 감점 없이 정상 평가하고 카드에 정보 태그만 표시',
+                    },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setAiCreatorPolicy(opt.id)}
+                      className={`text-left p-3.5 rounded-xl border transition ${
+                        aiCreatorPolicy === opt.id
                           ? 'border-brand-sky bg-sky-50/70 ring-1 ring-brand-sky'
                           : 'border-slate-200 bg-white hover:bg-slate-50'
                       }`}
