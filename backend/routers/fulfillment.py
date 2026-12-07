@@ -72,15 +72,38 @@ def update_result_operations(
     if req.shipped_at is not None:
         s_val = req.shipped_at.strip() or None
         row.shipped_at = s_val
+        if s_val and (row.shipping_status or "NOT_SHIPPED") == "NOT_SHIPPED" and req.shipping_status is None:
+            row.shipping_status = "SHIPPED"
         if s_val and (req.due_date is None or not req.due_date.strip()):
             auto_due = _calc_default_due_date(s_val)
             if auto_due:
                 row.due_date = auto_due
+
+    if req.shipping_status is not None:
+        row.shipping_status = req.shipping_status
+        if req.shipping_status == "DELIVERED":
+            d_at = (req.delivered_at or "").strip() or row.delivered_at or datetime.now().strftime("%Y-%m-%d")
+            row.delivered_at = d_at
+            if req.due_date is None or not req.due_date.strip():
+                auto_due = _calc_default_due_date(d_at)
+                if auto_due:
+                    row.due_date = auto_due
+        elif req.shipping_status == "NOT_SHIPPED":
+            row.delivered_at = None
+
+    if req.delivered_at is not None:
+        del_val = req.delivered_at.strip() or None
+        row.delivered_at = del_val
+        if del_val and (req.due_date is None or not req.due_date.strip()):
+            auto_due = _calc_default_due_date(del_val)
+            if auto_due:
+                row.due_date = auto_due
+
     if req.due_date is not None:
         d_val = req.due_date.strip()
         if d_val:
             row.due_date = d_val
-        elif not row.shipped_at:
+        elif not row.shipped_at and not row.delivered_at:
             row.due_date = None
 
     db.commit()
@@ -94,7 +117,9 @@ def update_result_operations(
         negotiation_memo=row.negotiation_memo,
         tracking_carrier=row.tracking_carrier,
         tracking_number=row.tracking_number,
+        shipping_status=row.shipping_status or "NOT_SHIPPED",
         shipped_at=row.shipped_at,
+        delivered_at=row.delivered_at,
         due_date=row.due_date,
         submitted_post_url=row.submitted_post_url,
         is_human_confirmed=bool(row.is_human_confirmed),

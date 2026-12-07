@@ -319,9 +319,26 @@ async def _expand_queries_with_llm(
     # 안전한 키워드 확장 폴백 (입력 키워드 중심, 특정 도메인 하드코딩 배제)
     base = (seed_keyword or "").strip() or "라이프스타일"
     fallback_sets = [
-        [f"{base} 인플루언서 인스타그램", f"{base} 크리에이터 리뷰"],
-        [f"{base} 추천 후기 인스타그램", f"{base} 데일리 크리에이터"],
-        [f"{base} 체험단 리뷰 인스타", f"{base} 솔직후기 인플루언서"],
+        [
+            f"{base} 인플루언서 인스타그램",
+            f"{base} 크리에이터 리뷰",
+            f"{base} 릴스 후기 인스타그램",
+        ],
+        [
+            f"{base} 추천 후기 인스타그램",
+            f"{base} 데일리 크리에이터",
+            f"{base} 사용후기 인스타",
+        ],
+        [
+            f"{base} 체험단 리뷰 인스타",
+            f"{base} 솔직후기 인플루언서",
+            f"{base} 공구 크리에이터 인스타그램",
+        ],
+        [
+            f"{base} 일상 리뷰 인스타그램",
+            f"{base} 추천템 인스타 크리에이터",
+            f"{base} 언박싱 후기 인스타그램",
+        ],
     ]
     idx = min(max(0, iteration - 2), len(fallback_sets) - 1)
     return fallback_sets[idx]
@@ -331,16 +348,20 @@ async def _expand_queries_with_llm(
 # LangGraph Nodes
 # ==============================================================================
 async def query_planner_node(state: DiscoveryState) -> Dict[str, Any]:
-    """Node 1: 라운드별 검색 쿼리 생성 (1라운드: 직관 검색 / 2라운드+: 연관 키워드 자동 확장)"""
+    """Node 1: 라운드별 검색 쿼리 생성 (목표 인원에 맞춰 검색 폭 동적 확장)"""
     next_iter = state["iteration"] + 1
     seed = state["seed_keyword"].strip() or "라이프스타일"
     used = list(state.get("used_queries") or [])
+    target_count = int(state.get("target_count") or 5)
 
     if next_iter == 1:
         queries = [
             f"{seed} 인플루언서 인스타그램",
             f"{seed} 리뷰 크리에이터 인스타그램",
+            f"{seed} 후기 릴스 인스타그램",
         ]
+        if target_count >= 8:
+            queries.append(f"{seed} 추천템 데일리 인스타그램")
     else:
         queries = await _expand_queries_with_llm(
             seed_keyword=seed,
@@ -348,6 +369,10 @@ async def query_planner_node(state: DiscoveryState) -> Dict[str, Any]:
             used_queries=used,
             iteration=next_iter,
         )
+        if target_count >= 8 and len(queries) < 3:
+            extra = f"{seed} 체험단 솔직후기 인스타그램 round{next_iter}"
+            if extra not in used and extra not in queries:
+                queries.append(extra)
 
     return {
         "iteration": next_iter,
@@ -362,6 +387,8 @@ async def web_search_node(state: DiscoveryState) -> Dict[str, Any]:
     queries = state.get("current_queries") or []
     seen = set(h.lower() for h in (state.get("seen_handles") or []))
     excluded = set(h.lower() for h in (state.get("exclude_ids") or []))
+    target_count = int(state.get("target_count") or 5)
+    per_query_results = 15 if target_count >= 8 else 10
 
     raw_found: List[Dict[str, Any]] = []
 
@@ -376,7 +403,7 @@ async def web_search_node(state: DiscoveryState) -> Dict[str, Any]:
                     query=q,
                     search_depth="basic",
                     include_domains=["instagram.com"],
-                    max_results=8,
+                    max_results=per_query_results,
                 )
 
             results_list = await asyncio.gather(
@@ -572,14 +599,16 @@ async def run_influencer_discovery(
     max_iterations: int = 3,
 ) -> Dict[str, Any]:
     """LangGraph 자동 발굴 루프 실행 엔트리포인트"""
+    effective_target = max(1, min(15, int(target_count)))
+    effective_max_iter = max(1, min(5, max(int(max_iterations), 5 if effective_target >= 8 else 3)))
     initial_state: DiscoveryState = {
         "seed_keyword": seed_keyword.strip(),
         "brand_dna": brand_dna or "",
         "campaign_appeal": campaign_appeal or "",
-        "target_count": max(1, min(15, int(target_count))),
+        "target_count": effective_target,
         "follower_tier": (follower_tier or "ALL").upper(),
         "exclude_ids": [i.strip().lstrip("@").lower() for i in (exclude_ids or []) if i],
-        "max_iterations": max(1, min(4, int(max_iterations))),
+        "max_iterations": effective_max_iter,
         "iteration": 0,
         "used_queries": [],
         "current_queries": [],

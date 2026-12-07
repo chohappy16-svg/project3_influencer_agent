@@ -88,12 +88,37 @@ function addSevenDays(dateStr) {
   return dt.toISOString().split('T')[0];
 }
 
+export function ShippingStatusBadge({ status, deliveredAt }) {
+  if (status === 'DELIVERED') {
+    const shortDate = deliveredAt ? deliveredAt.slice(5).replace('-', '.') : '';
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200 whitespace-nowrap">
+        배송완료{shortDate ? ` (${shortDate})` : ''}
+      </span>
+    );
+  }
+  if (status === 'SHIPPED') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border bg-sky-50 text-sky-700 border-sky-200 whitespace-nowrap">
+        배송중
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-slate-50 text-slate-500 border-slate-200 whitespace-nowrap">
+      발송 전
+    </span>
+  );
+}
+
 export function OperationsTabPanel({ detail, onSynced }) {
   const [negotiationStatus, setNegotiationStatus] = useState(detail.negotiation_status || 'PENDING');
   const [negotiationMemo, setNegotiationMemo] = useState(detail.negotiation_memo || '');
   const [trackingCarrier, setTrackingCarrier] = useState(detail.tracking_carrier || '');
   const [trackingNumber, setTrackingNumber] = useState(detail.tracking_number || '');
+  const [shippingStatus, setShippingStatus] = useState(detail.shipping_status || 'NOT_SHIPPED');
   const [shippedAt, setShippedAt] = useState(detail.shipped_at || '');
+  const [deliveredAt, setDeliveredAt] = useState(detail.delivered_at || '');
   const [dueDate, setDueDate] = useState(detail.due_date || '');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
@@ -103,13 +128,38 @@ export function OperationsTabPanel({ detail, onSynced }) {
     setNegotiationMemo(detail.negotiation_memo || '');
     setTrackingCarrier(detail.tracking_carrier || '');
     setTrackingNumber(detail.tracking_number || '');
+    setShippingStatus(detail.shipping_status || 'NOT_SHIPPED');
     setShippedAt(detail.shipped_at || '');
+    setDeliveredAt(detail.delivered_at || '');
     setDueDate(detail.due_date || '');
-  }, [detail.id, detail.negotiation_status, detail.negotiation_memo, detail.tracking_carrier, detail.tracking_number, detail.shipped_at, detail.due_date]);
+  }, [detail.id, detail.negotiation_status, detail.negotiation_memo, detail.tracking_carrier, detail.tracking_number, detail.shipping_status, detail.shipped_at, detail.delivered_at, detail.due_date]);
+
+  const isShippingUnlocked = negotiationStatus === 'ACCEPTED';
 
   const handleShippedAtChange = (val) => {
     setShippedAt(val);
     if (val) {
+      if (shippingStatus === 'NOT_SHIPPED') setShippingStatus('SHIPPED');
+      setDueDate(addSevenDays(val));
+    }
+  };
+
+  const handleShippingStatusChange = (nextStatus) => {
+    setShippingStatus(nextStatus);
+    if (nextStatus === 'DELIVERED') {
+      const today = new Date().toISOString().split('T')[0];
+      const nextDel = deliveredAt || today;
+      setDeliveredAt(nextDel);
+      setDueDate(addSevenDays(nextDel));
+    } else if (nextStatus === 'NOT_SHIPPED') {
+      setDeliveredAt('');
+    }
+  };
+
+  const handleDeliveredAtChange = (val) => {
+    setDeliveredAt(val);
+    if (val) {
+      setShippingStatus('DELIVERED');
       setDueDate(addSevenDays(val));
     }
   };
@@ -119,14 +169,21 @@ export function OperationsTabPanel({ detail, onSynced }) {
     setSaving(true);
     setNotice('');
     try {
-      const res = await campaignsApi.updateOperations(detail.id, {
+      const payload = {
         negotiation_status: negotiationStatus,
         negotiation_memo: negotiationMemo,
-        tracking_carrier: trackingNumber.trim() ? trackingCarrier : '',
-        tracking_number: trackingNumber,
-        shipped_at: shippedAt,
-        due_date: dueDate,
-      });
+      };
+      if (isShippingUnlocked) {
+        payload.tracking_carrier = trackingNumber.trim() ? trackingCarrier : '';
+        payload.tracking_number = trackingNumber;
+        payload.shipping_status = shippingStatus;
+        payload.shipped_at = shippedAt;
+        payload.delivered_at = deliveredAt;
+        payload.due_date = dueDate;
+      }
+      const res = await campaignsApi.updateOperations(detail.id, payload);
+      setShippingStatus(res.shipping_status || 'NOT_SHIPPED');
+      setDeliveredAt(res.delivered_at || '');
       setDueDate(res.due_date || '');
       setTrackingNumber(res.tracking_number || '');
       setNotice('섭외·배송·일정 정보가 저장되었습니다.');
@@ -136,7 +193,9 @@ export function OperationsTabPanel({ detail, onSynced }) {
           negotiation_memo: res.negotiation_memo,
           tracking_carrier: res.tracking_carrier,
           tracking_number: res.tracking_number,
+          shipping_status: res.shipping_status,
           shipped_at: res.shipped_at,
+          delivered_at: res.delivered_at,
           due_date: res.due_date,
         });
       }
@@ -197,81 +256,127 @@ export function OperationsTabPanel({ detail, onSynced }) {
         </div>
       </div>
 
-      {/* Right: 배송 추적 & 유동 일정 */}
+      {/* Right: 배송 추적 & 유동 일정 (섭외 확정 시에만 잠금 해제) */}
       <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 p-6 space-y-5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Truck className="w-4 h-4 text-brand-mint" />
             <h2 className="text-base font-bold text-brand-navy">제품 배송 &amp; 업로드 일정</h2>
+            <ShippingStatusBadge status={shippingStatus} deliveredAt={deliveredAt} />
           </div>
           {dDay && <DueDateBadge dueDate={dueDate} isHumanConfirmed={detail.is_human_confirmed} />}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">택배사</label>
-            <select
-              value={trackingCarrier}
-              onChange={(e) => setTrackingCarrier(e.target.value)}
-              className="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-brand-navy focus:outline-none focus:border-brand-sky"
-            >
-              <option value="">택배사 선택</option>
-              {CARRIER_OPTIONS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+        {!isShippingUnlocked && (
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              <strong>섭외 확정</strong> 상태가 되어야 배송 정보를 입력할 수 있습니다.
+              좌측에서 인플루언서 수락·주소 확인 후 <strong>[섭외확정]</strong>을 선택해 주세요.
+            </span>
           </div>
-          <div className="sm:col-span-3">
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">운송장 번호</label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={trackingNumber}
-                onChange={(e) => setTrackingNumber(e.target.value)}
-                placeholder="숫자만 입력 (예: 123456789012)"
-                className="flex-1 px-3 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
-              />
-              {naverTrackingUrl && (
-                <a
-                  href={naverTrackingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition"
+        )}
+
+        <fieldset disabled={!isShippingUnlocked} className={`space-y-4 ${!isShippingUnlocked ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+          {/* 배송 상태 선택 (발송 전 / 배송중 / 배송완료) */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">배송 진행 상태</label>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'NOT_SHIPPED', label: '발송 전' },
+                { id: 'SHIPPED', label: '🚚 배송중' },
+                { id: 'DELIVERED', label: '📦 배송완료' },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => handleShippingStatusChange(st.id)}
+                  className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition ${
+                    shippingStatus === st.id
+                      ? 'bg-brand-navy text-white border-brand-navy shadow-xs'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
                 >
-                  네이버 조회 <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
+                  {st.label}
+                </button>
+              ))}
             </div>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5 flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5 text-slate-400" /> 실제 제품 발송일
-            </label>
-            <input
-              type="date"
-              value={shippedAt}
-              onChange={(e) => handleShippedAtChange(e.target.value)}
-              className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
-            />
-            <p className="text-[10px] text-slate-400 mt-1">발송일 입력 시 마감일이 +7일로 자동 세팅됩니다.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">택배사</label>
+              <select
+                value={trackingCarrier}
+                onChange={(e) => setTrackingCarrier(e.target.value)}
+                className="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-brand-navy focus:outline-none focus:border-brand-sky"
+              >
+                <option value="">택배사 선택</option>
+                {CARRIER_OPTIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">운송장 번호</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={trackingNumber}
+                  onChange={(e) => setTrackingNumber(e.target.value)}
+                  placeholder="숫자만 입력 (예: 123456789012)"
+                  className="flex-1 px-3 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
+                />
+                {naverTrackingUrl && (
+                  <a
+                    href={naverTrackingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition"
+                  >
+                    네이버 조회 <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-              업로드 마감 예정일 (수동 수정 가능)
-            </label>
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
-            />
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5 flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5 text-slate-400" /> 발송일
+              </label>
+              <input
+                type="date"
+                value={shippedAt}
+                onChange={(e) => handleShippedAtChange(e.target.value)}
+                className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">배송완료일</label>
+              <input
+                type="date"
+                value={deliveredAt}
+                onChange={(e) => handleDeliveredAtChange(e.target.value)}
+                className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                업로드 마감일 (+7일)
+              </label>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-brand-sky"
+              />
+            </div>
           </div>
-        </div>
+        </fieldset>
 
         <div className="pt-2 flex items-center justify-between gap-3">
           <span className="text-xs font-semibold text-emerald-700">{notice}</span>

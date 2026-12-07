@@ -9,7 +9,7 @@ Pydantic v2 입출력 스키마 및 환각(Hallucination) 통제 AI Structured O
 import re
 from datetime import datetime
 from typing import List, Literal, Optional
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 # ==============================================================================
@@ -60,6 +60,20 @@ class InfluencerAIOutputSchema(BaseModel):
             "HIGH_QUALITY_AD(협찬/체험단 도배이나 촬영·연출·제품 표현 퀄리티 우수 -> 검토 필요 대상) | "
             "LOW_QUALITY_AD(성의 없는 의무성 협찬·체험단 도배 -> 부적합) | UNKNOWN"
         ),
+    )
+    creator_authenticity: Literal["HUMAN_REAL", "AI_SUSPECTED", "AI_CREATOR"] = Field(
+        default="HUMAN_REAL",
+        description=(
+            "크리에이터 실존성 판별 (보수적 기준): "
+            "HUMAN_REAL(실존 인물 기반 — 자막/보이스오버/컷편집 등 편집 보조 AI 사용도 반드시 HUMAN_REAL) | "
+            "AI_SUSPECTED(가상 캐릭터·AI 생성 화보/영상 비중이 높아 실사 신뢰도 육안 확인 필요) | "
+            "AI_CREATOR(바이오·캡션에 가상인간/AI 모델/AI 아티스트를 명시하거나 피드 전반이 AI 생성 캐릭터·영상으로 구성된 계정)"
+        ),
+    )
+    authenticity_note: Optional[str] = Field(
+        default=None,
+        max_length=120,
+        description="AI_CREATOR 또는 AI_SUSPECTED 판정 시에만 작성하는 1줄 근거 (HUMAN_REAL이면 빈 값 또는 생략)",
     )
 
     expected_collisions: List[str] = Field(default_factory=list)
@@ -115,8 +129,7 @@ class UserRead(BaseModel):
     company_name: Optional[str] = None
     created_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserMeResponse(BaseModel):
@@ -157,6 +170,10 @@ class CampaignCreate(BaseModel):
     product_url: Optional[str] = Field(default=None, examples=["https://brand.com/products/cica-ampoule"])
     product_image_url: Optional[str] = Field(default=None, examples=["https://brand.com/images/cica-ampoule.jpg"])
     preferred_format: str = Field(default="MIXED", examples=["REELS"])
+    ai_creator_policy: Literal["EXCLUDE_AI_CREATOR", "ALLOW_AI_CREATOR"] = Field(
+        default="EXCLUDE_AI_CREATOR",
+        description="AI 크리에이터 허용 정책: EXCLUDE_AI_CREATOR(실사 후기 전용, 기본) | ALLOW_AI_CREATOR(정보성/콘텐츠 협업 허용)",
+    )
     status: str = Field(default="READY", examples=["READY"])
     start_date: Optional[str] = Field(default=None, examples=["2026-11-19"])
     end_date: Optional[str] = Field(default=None, examples=["2026-12-19"])
@@ -179,6 +196,7 @@ class CampaignUpdate(BaseModel):
     product_name: Optional[str] = None
     product_url: Optional[str] = None
     product_image_url: Optional[str] = None
+    ai_creator_policy: Optional[Literal["EXCLUDE_AI_CREATOR", "ALLOW_AI_CREATOR"]] = None
     status: Optional[str] = None
     start_date: Optional[str] = None
     end_date: Optional[str] = None
@@ -194,6 +212,7 @@ class CampaignResponse(BaseModel):
     product_url: Optional[str] = None
     product_image_url: Optional[str] = None
     preferred_format: Optional[str] = "MIXED"
+    ai_creator_policy: Optional[str] = "EXCLUDE_AI_CREATOR"
     status: Optional[str] = "READY"
     start_date: Optional[str] = None
     end_date: Optional[str] = None
@@ -204,8 +223,7 @@ class CampaignResponse(BaseModel):
     total_candidates: int
     created_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class InfluencerResultItem(BaseModel):
@@ -225,6 +243,8 @@ class InfluencerResultItem(BaseModel):
     skin_type: str
     family_pet_exposure: str
     communication_authenticity: str
+    creator_authenticity: str = "HUMAN_REAL"
+    authenticity_note: Optional[str] = None
     one_line_verdict: Optional[str] = None
     rationale_bullets: List[str] = Field(default_factory=list)
     thumbnails: List[str] = Field(default_factory=list)
@@ -234,14 +254,15 @@ class InfluencerResultItem(BaseModel):
     negotiation_memo: Optional[str] = None
     tracking_carrier: Optional[str] = None
     tracking_number: Optional[str] = None
+    shipping_status: str = "NOT_SHIPPED"
     shipped_at: Optional[str] = None
+    delivered_at: Optional[str] = None
     due_date: Optional[str] = None
     submitted_post_url: Optional[str] = None
     fulfillment_report: Optional[dict] = None
     is_human_confirmed: bool = False
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TokenUsageSummary(BaseModel):
@@ -289,6 +310,8 @@ class CompareCandidateItem(BaseModel):
     skin_type: str
     family_pet_exposure: str
     communication_authenticity: str
+    creator_authenticity: str = "HUMAN_REAL"
+    authenticity_note: Optional[str] = None
     one_line_verdict: Optional[str] = None
     rationale_bullets: List[str] = Field(default_factory=list)
     media_analysis: List[dict] = Field(default_factory=list)
@@ -297,7 +320,9 @@ class CompareCandidateItem(BaseModel):
     negotiation_memo: Optional[str] = None
     tracking_carrier: Optional[str] = None
     tracking_number: Optional[str] = None
+    shipping_status: str = "NOT_SHIPPED"
     shipped_at: Optional[str] = None
+    delivered_at: Optional[str] = None
     due_date: Optional[str] = None
     submitted_post_url: Optional[str] = None
     fulfillment_report: Optional[dict] = None
@@ -378,6 +403,24 @@ class ProductUrlParseResponse(BaseModel):
     product_name: Optional[str] = None
     suggested_title: Optional[str] = None
     product_image_url: Optional[str] = None
+    product_description: Optional[str] = None
+    message: str
+
+
+class GuidelineDraftRequest(BaseModel):
+    product_name: str = Field(..., min_length=1, max_length=120, description="홍보 대상 제품명")
+    product_url: Optional[str] = Field(default=None, description="제품 판매 페이지 URL (선택)")
+    product_description: Optional[str] = Field(default=None, description="제품 페이지에서 추출된 설명 텍스트 (선택)")
+    campaign_brief: Optional[str] = Field(default=None, max_length=300, description="마케터의 이번 캠페인 1줄 핵심 의도 (선택)")
+    preferred_format: Optional[str] = Field(default="MIXED", description="희망 포맷 (REELS / FEED / MIXED)")
+
+
+class GuidelineDraftResponse(BaseModel):
+    g1: str
+    g2: str
+    g3: str
+    g4: str
+    g5: str
     message: str
 
 
@@ -470,8 +513,10 @@ class OperationsUpdateRequest(BaseModel):
     negotiation_memo: Optional[str] = None
     tracking_carrier: Optional[str] = None
     tracking_number: Optional[str] = None
+    shipping_status: Optional[Literal["NOT_SHIPPED", "SHIPPED", "DELIVERED"]] = None
     shipped_at: Optional[str] = Field(default=None, description="발송일 (YYYY-MM-DD)")
-    due_date: Optional[str] = Field(default=None, description="마감일 (YYYY-MM-DD). 미입력 시 shipped_at + 7일 자동 계산")
+    delivered_at: Optional[str] = Field(default=None, description="배송완료일 (YYYY-MM-DD)")
+    due_date: Optional[str] = Field(default=None, description="마감일 (YYYY-MM-DD). 미입력 시 발송일/배송완료일 + 7일 자동 계산")
     submitted_post_url: Optional[str] = None
 
 
@@ -483,10 +528,28 @@ class OperationsResponse(BaseModel):
     negotiation_memo: Optional[str] = None
     tracking_carrier: Optional[str] = None
     tracking_number: Optional[str] = None
+    shipping_status: str = "NOT_SHIPPED"
     shipped_at: Optional[str] = None
+    delivered_at: Optional[str] = None
     due_date: Optional[str] = None
     submitted_post_url: Optional[str] = None
     is_human_confirmed: bool = False
+
+
+class UploadSignalItem(BaseModel):
+    result_id: int
+    instagram_id: str
+    detected: bool = False
+    matched_keyword: Optional[str] = None
+    evidence: Optional[str] = None
+
+
+class CampaignUploadCheckResponse(BaseModel):
+    message: str
+    campaign_id: int
+    checked_count: int
+    detected_count: int
+    signals: List[UploadSignalItem] = Field(default_factory=list)
 
 
 class FulfillmentCheckRequest(BaseModel):

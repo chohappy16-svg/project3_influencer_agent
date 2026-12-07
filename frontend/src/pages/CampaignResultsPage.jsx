@@ -33,10 +33,13 @@ import {
   Trash2,
   Mail,
   RefreshCw,
+  Gift,
+  Bot,
 } from 'lucide-react';
-import { FitStatusBadge, ApprovalStateBadge } from '../components/StatusBadge';
+import { FitStatusBadge, ApprovalStateBadge, AiCreatorBadge } from '../components/StatusBadge';
 import { InfoTooltip } from '../components/InfoTooltip';
 import OutreachDmModal from '../components/OutreachDmModal';
+import BatchOutreachDmModal from '../components/BatchOutreachDmModal';
 import DiscoveryModal from '../components/DiscoveryModal';
 import { NegotiationBadge, DueDateBadge } from '../components/CandidateOperationsTabs';
 import { campaignsApi } from '../api/client';
@@ -47,6 +50,7 @@ export default function CampaignResultsPage({
   results,
   costSummary,
   uploadSummary = null,
+  bgPendingCount = 0,
   onDismissUploadSummary,
   onResultsReplaced,
   onDiscoveryAnalyzeComplete,
@@ -55,16 +59,20 @@ export default function CampaignResultsPage({
   onChangeCompareIds,
   onUploadMore,
   onDecisionUpdated,
+  onCandidateUpdated,
   onResultsDeleted,
   onRefreshCampaigns,
   onSelectCampaign,
   onCompareSelected,
   onOpenDetail,
 }) {
-  const [statusTab, setStatusTab] = useState('ALL');
+  const [statusTab, setStatusTab] = useState('APPROVE');
+  const [freeSeedingOnly, setFreeSeedingOnly] = useState(false);
+  const [hideAiCreators, setHideAiCreators] = useState(false);
   const [sortBy, setSortBy] = useState('latest'); // 'latest' | 'match'
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
+  const [showBatchDmModal, setShowBatchDmModal] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [showCompareNudge, setShowCompareNudge] = useState(false);
@@ -190,6 +198,13 @@ export default function CampaignResultsPage({
     }
   }, [uploadSummary]);
 
+  // 캠페인 진입/변경 시 기본 필터를 '적합(APPROVE)'으로 두되, 적합 후보가 0명이면 '전체(ALL)'로 자동 폴백
+  useEffect(() => {
+    if (!results || results.length === 0) return;
+    const hasApprove = results.some((r) => r.fit_status === 'APPROVE');
+    setStatusTab(hasApprove ? 'APPROVE' : 'ALL');
+  }, [campaign.id, results.length]);
+
   const sortedResults = [...results].sort((a, b) => {
     if (sortBy === 'latest') {
       return (b.id || 0) - (a.id || 0);
@@ -209,12 +224,25 @@ export default function CampaignResultsPage({
   ).length;
   const approvedCount = sortedResults.filter((r) => r.approval_state === 'APPROVED').length;
 
+  const isFreeSeedingCandidate = (r) => {
+    const fee = (r.recommended_fee || '').toLowerCase();
+    if (fee.includes('불가') || fee.includes('오류')) return false;
+    return fee.includes('무상') || fee.includes('0원') || (r.followers_count > 0 && r.followers_count < 10000);
+  };
+
+  const freeSeedingCount = sortedResults.filter(isFreeSeedingCandidate).length;
+  const isAiCreatorCandidate = (r) =>
+    r.creator_authenticity === 'AI_CREATOR' || r.creator_authenticity === 'AI_SUSPECTED';
+  const aiCreatorCount = sortedResults.filter(isAiCreatorCandidate).length;
+
   const filtered = sortedResults.filter((r) => {
     const matchText =
       !searchTerm ||
       r.instagram_id.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (r.full_name || '').toLowerCase().includes(searchTerm.toLowerCase());
     if (!matchText) return false;
+    if (freeSeedingOnly && !isFreeSeedingCandidate(r)) return false;
+    if (hideAiCreators && isAiCreatorCandidate(r)) return false;
 
     if (statusTab === 'APPROVE') return r.fit_status === 'APPROVE';
     if (statusTab === 'CREATIVE_EXCEPTION') return r.fit_status === 'CREATIVE_EXCEPTION';
@@ -544,6 +572,16 @@ export default function CampaignResultsPage({
       </div>
 
       {/* Main List View Card */}
+      {bgPendingCount > 0 && (
+        <div className="px-4 py-3 rounded-2xl bg-sky-50 border border-sky-200 text-xs font-semibold text-brand-navy flex items-center gap-2.5 shadow-xs">
+          <RefreshCw className="w-4 h-4 text-brand-sky animate-spin shrink-0" />
+          <span>
+            나머지 <strong>{bgPendingCount}명</strong>의 후보를 백그라운드에서 정밀 분석 중입니다.
+            완료되는 즉시 목록 상단에 자동으로 추가됩니다.
+          </span>
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
         {/* Filter Bar */}
         <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
@@ -554,7 +592,7 @@ export default function CampaignResultsPage({
               { id: 'CREATIVE_EXCEPTION', label: '예외 추천' },
               { id: 'REVIEW_NEEDED', label: `검토 필요 (${reviewNeededCount})` },
               { id: 'ISSUES', label: `부적합 (${rejectedAllCount})` },
-              { id: 'APPROVED', label: `선정 완료 (${approvedCount})` },
+              { id: 'APPROVED', label: `진행 후보 (${approvedCount})` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -568,6 +606,36 @@ export default function CampaignResultsPage({
                 {t.label}
               </button>
             ))}
+
+            {/* 무상 시딩 가능 필터 토글 */}
+            <button
+              type="button"
+              onClick={() => setFreeSeedingOnly((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1 border transition ${
+                freeSeedingOnly
+                  ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-xs'
+                  : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-300 hover:text-emerald-700'
+              }`}
+              title="예상 원고료가 무상 시딩(0원)이거나 팔로워 1만 미만 나노 크리에이터만 필터링"
+            >
+              <Gift className="w-3.5 h-3.5" />
+              무상 시딩 가능 ({freeSeedingCount})
+            </button>
+
+            {/* AI 크리에이터 숨기기/보기 토글 */}
+            <button
+              type="button"
+              onClick={() => setHideAiCreators((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1 border transition ${
+                hideAiCreators
+                  ? 'bg-violet-50 border-violet-500 text-violet-800 shadow-xs'
+                  : 'bg-white border-slate-200 text-slate-600 hover:border-violet-300 hover:text-violet-700'
+              }`}
+              title="AI 크리에이터 및 AI 생성 의심 계정을 목록에서 숨기거나 다시 표시합니다"
+            >
+              <Bot className="w-3.5 h-3.5" />
+              {hideAiCreators ? `AI 계정 숨김 (${aiCreatorCount})` : `AI 계정 숨기기 (${aiCreatorCount})`}
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -692,6 +760,10 @@ export default function CampaignResultsPage({
                                 @{r.instagram_id}
                               </span>
                               <ApprovalStateBadge state={r.approval_state} />
+                              <AiCreatorBadge
+                                authenticity={r.creator_authenticity}
+                                note={r.authenticity_note}
+                              />
                             </div>
                             <div className="text-[11px] text-slate-400 truncate mt-0.5">
                               {r.full_name || r.influencer_tier} · 팔로워 {formatFollowers(r.followers_count)}
@@ -914,6 +986,10 @@ export default function CampaignResultsPage({
                               <span className="font-bold text-brand-navy group-hover:text-brand-sky">
                                 @{r.instagram_id}
                               </span>
+                              <AiCreatorBadge
+                                authenticity={r.creator_authenticity}
+                                note={r.authenticity_note}
+                              />
                               <NegotiationBadge status={r.negotiation_status} />
                               <DueDateBadge dueDate={r.due_date} isHumanConfirmed={r.is_human_confirmed} />
                             </div>
@@ -1079,7 +1155,16 @@ export default function CampaignResultsPage({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowBatchDmModal(true)}
+              disabled={bulkProcessing}
+              className="px-4 py-2 rounded-xl bg-brand-sky hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              {selectedIds.length}명 일괄 DM 보내기
+            </button>
             {selectedPendingIds.length > 0 && (
               <button
                 type="button"
@@ -1280,6 +1365,20 @@ export default function CampaignResultsPage({
 
       {/* [Phase 1 A안] 1:1 맞춤형 섭외 DM 보내기 모달 (공통 컴포넌트) */}
       <OutreachDmModal candidate={dmTarget} onClose={() => setDmTarget(null)} />
+
+      {/* [UX v3 #7] 체크 다중 선택 일괄 맞춤형 DM 연속 발송 큐 모달 */}
+      {showBatchDmModal && (
+        <BatchOutreachDmModal
+          candidates={sortedResults.filter((r) => selectedIds.includes(r.id))}
+          onClose={() => setShowBatchDmModal(false)}
+          onCandidateContacted={(resId, patch) => {
+            if (onCandidateUpdated) onCandidateUpdated(resId, patch);
+            else if (onDecisionUpdated && patch.approval_state) {
+              onDecisionUpdated(resId, patch.approval_state);
+            }
+          }}
+        />
+      )}
 
       {/* [Phase 2 Step 2] AI 후보 자동 발굴 모달 */}
       <DiscoveryModal

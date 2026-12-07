@@ -25,6 +25,7 @@ export default function App() {
   const [loadingResults, setLoadingResults] = useState(false);
   const [lastCostSummary, setLastCostSummary] = useState(null);
   const [lastUploadSummary, setLastUploadSummary] = useState(null);
+  const [bgPendingCount, setBgPendingCount] = useState(0);
 
   const [activeCandidate, setActiveCandidate] = useState(null);
   const [detailOrigin, setDetailOrigin] = useState('results'); // 'results' | 'approved'
@@ -106,7 +107,7 @@ export default function App() {
     setView('upload');
   };
 
-  const handleAnalysisComplete = async (uploadRes) => {
+  const handleAnalysisComplete = async (uploadRes, remainingIds = []) => {
     setView('results');
     setLoadingResults(true);
     setLastCostSummary(uploadRes?.cost_summary || null);
@@ -135,6 +136,25 @@ export default function App() {
       setLoadingResults(false);
     }
     fetchCampaigns();
+
+    // [UX v3 #4] 5명 초과 잔여 후보 백그라운드 5명 단위 점진적 분석
+    if (targetCampaignId && Array.isArray(remainingIds) && remainingIds.length > 0) {
+      let left = [...remainingIds];
+      setBgPendingCount(left.length);
+      while (left.length > 0) {
+        const chunk = left.slice(0, 5);
+        left = left.slice(5);
+        try {
+          await campaignsApi.analyzeDiscovered(targetCampaignId, chunk);
+          const updatedRows = await campaignsApi.getResults(targetCampaignId);
+          setCampaignResults(updatedRows);
+          fetchCampaigns();
+        } catch {
+          // ignore chunk failure and proceed to next
+        }
+        setBgPendingCount(left.length);
+      }
+    }
   };
 
   const handleDecisionUpdated = (resultId, newApprovalState) => {
@@ -264,6 +284,7 @@ export default function App() {
           results={campaignResults}
           costSummary={lastCostSummary}
           uploadSummary={lastUploadSummary}
+          bgPendingCount={bgPendingCount}
           onDismissUploadSummary={() => setLastUploadSummary(null)}
           onResultsReplaced={(newRows) => setCampaignResults(newRows)}
           onDiscoveryAnalyzeComplete={handleAnalysisComplete}
@@ -272,6 +293,7 @@ export default function App() {
           onChangeCompareIds={setCompareIds}
           onUploadMore={() => setView('upload')}
           onDecisionUpdated={handleDecisionUpdated}
+          onCandidateUpdated={handleCandidateUpdated}
           onResultsDeleted={handleResultsDeleted}
           onRefreshCampaigns={fetchCampaigns}
           onSelectCampaign={handleSelectCampaign}
@@ -319,6 +341,7 @@ export default function App() {
           user={user}
           campaigns={campaigns}
           onDecisionUpdated={handleDecisionUpdated}
+          onCandidateUpdated={handleCandidateUpdated}
           onSelectDetail={(campObj, cand) => {
             setDetailOrigin('approved');
             setActiveCampaign(campObj);

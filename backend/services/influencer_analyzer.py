@@ -190,17 +190,78 @@ def _build_grid_collage_b64(img_bytes_list: List[bytes]) -> Optional[str]:
         return None
 
 
+_AI_CREATOR_TEXT_PATTERNS = (
+    "ai 크리에이터",
+    "ai크리에이터",
+    "ai 모델",
+    "ai모델",
+    "ai 인플루언서",
+    "ai인플루언서",
+    "ai 아티스트",
+    "ai아티스트",
+    "가상인간",
+    "가상 인간",
+    "가상 인플루언서",
+    "버추얼 휴먼",
+    "버추얼휴먼",
+    "버추얼 인플루언서",
+    "virtual human",
+    "virtual influencer",
+    "virtual model",
+    "ai influencer",
+    "ai creator",
+    "ai model",
+    "ai artist",
+    "ai generated",
+    "#aiart",
+    "#midjourney",
+    "#klingai",
+    "#sora",
+    "#runwayml",
+    "#heygen",
+)
+
+
+def _detect_ai_creator_text_signals(profile: Dict[str, Any]) -> List[str]:
+    """프로필 이름·바이오·캡션에서 AI 크리에이터/가상인간 명시 신호를 힌트로 추출 (단독 차단 금지, LLM 문맥 판단 보조용)"""
+    haystack = " ".join(
+        [
+            str(profile.get("full_name") or ""),
+            str(profile.get("bio") or ""),
+            " ".join(str(c) for c in (profile.get("captions") or [])[:10]),
+        ]
+    ).lower()
+    matched = [kw for kw in _AI_CREATOR_TEXT_PATTERNS if kw in haystack]
+    return matched[:6]
+
+
 def _apply_quality_and_coherence_guardrail(
     eval_out: schemas.InfluencerAIOutputSchema,
     ad_stats: Optional[Dict[str, Any]] = None,
+    ai_creator_policy: str = "EXCLUDE_AI_CREATOR",
 ) -> schemas.InfluencerAIOutputSchema:
     """
     [백엔드 코드 가드레일]
     LLM이 실수로 잡 계정이나 고퀄 협찬 도배 계정에 과도하게 높은 APPROVE를 부여하는 것을 원천 통제합니다.
+    - AI_CREATOR + 실사 후기 전용(EXCLUDE_AI_CREATOR) ➔ 강제 REJECT (최대 35%)
+    - AI_CREATOR + 허용(ALLOW_AI_CREATOR) ➔ 감점 없이 정상 통과 (UI에 정보 태그만 표시)
+    - AI_SUSPECTED ➔ 자동 탈락 없이 경고 배지 노출 (Human-in-the-Loop)
     - UNFOCUSED_MISC(잡 계정) 또는 LOW_QUALITY_AD(저퀄 체험단 도배) ➔ 강제 REJECT (최대 48%)
     - HIGH_QUALITY_AD(협찬/체험단 도배이나 결과물 우수) ➔ 강제 REVIEW_NEEDED (60~74%)
     - MIXED_LIFESTYLE(감각·톤이 통일된 라이프스타일) ➔ 과필터링 방지를 위해 통과 허용
     """
+    auth = getattr(eval_out, "creator_authenticity", "HUMAN_REAL") or "HUMAN_REAL"
+    if auth == "AI_CREATOR" and ai_creator_policy == "EXCLUDE_AI_CREATOR":
+        eval_out.fit_status = "REJECT"
+        eval_out.overall_match_percentage = min(int(eval_out.overall_match_percentage), 35)
+        if not getattr(eval_out, "authenticity_note", None):
+            eval_out.authenticity_note = "가상인간 또는 AI 생성 콘텐츠 중심 계정으로 판별됨"
+        if not any("AI 크리에이터" in b or "가상인간" in b for b in eval_out.rationale_bullets):
+            eval_out.rationale_bullets = (eval_out.rationale_bullets[:3]) + [
+                "실사 후기 전용 캠페인 정책에 따라 AI 크리에이터(가상인간/AI 생성 영상 계정)로 판별되어 자동 부적합 처리됨."
+            ]
+        return eval_out
+
     coherence = getattr(eval_out, "feed_coherence", "UNKNOWN")
     ad_sat = getattr(eval_out, "ad_saturation", "UNKNOWN")
 
@@ -320,7 +381,7 @@ def _fetch_live_instagram_sync(instagram_id: str) -> Dict[str, Any]:
             resp = requests.get(
                 f"https://www.instagram.com/{clean_id}/",
                 headers={"User-Agent": ua, "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8"},
-                timeout=8,
+                timeout=4,
             )
             if not resp.ok:
                 continue
@@ -380,7 +441,7 @@ def _fetch_live_instagram_sync(instagram_id: str) -> Dict[str, Any]:
         emb_resp = requests.get(
             f"https://www.instagram.com/{clean_id}/embed/",
             headers={"User-Agent": "Mozilla/5.0"},
-            timeout=8,
+            timeout=4,
         )
         if emb_resp.ok:
             ctx_m = re.search(r'"contextJSON"\s*:\s*"((?:\\.|[^"\\])*)"', emb_resp.text)
@@ -503,8 +564,8 @@ async def _prepare_media_b64(profile_data: Dict[str, Any]) -> List[str]:
             pass
         return None, False
 
-    async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
-        downloaded = await asyncio.gather(*[_download_one(client, u) for u in urls[:9]])
+    async with httpx.AsyncClient(timeout=4.0, follow_redirects=True) as client:
+        downloaded = await asyncio.gather(*[_download_one(client, u) for u in urls[:4]])
 
     image_bytes_list: List[bytes] = []
     video_b64_fallback: List[str] = []
@@ -681,6 +742,7 @@ async def _run_track2_gpt4o_evaluation(
     campaign_appeal: str,
     preferred_format: str = "MIXED",
     primary_format: str = "FEED",
+    ai_creator_policy: str = "EXCLUDE_AI_CREATOR",
 ) -> Tuple[schemas.InfluencerAIOutputSchema, int, int, float, float, float]:
     """
     [2차 정밀 분석 - GPT-4o Structured Output]
@@ -708,7 +770,13 @@ async def _run_track2_gpt4o_evaluation(
         )
 
     ad_stats = profile.get("ad_stats") or _compute_ad_post_stats(profile.get("captions") or [])
+    ai_signals = _detect_ai_creator_text_signals(profile)
     has_collage = len(profile.get("grid_image_urls") or []) >= 4
+    ai_policy_guide = (
+        "이번 캠페인은 [실사 후기 전용] 정책입니다. AI_CREATOR(가상인간/AI 생성 영상 정체성 계정)는 리얼한 제품 실사용 후기 제공이 불가하므로 부적합(REJECT) 대상입니다."
+        if ai_creator_policy == "EXCLUDE_AI_CREATOR"
+        else "이번 캠페인은 [정보성·콘텐츠 협업 허용] 정책입니다. AI_CREATOR 계정도 콘텐츠 기획력이 좋다면 감점 없이 정상 평가하되, creator_authenticity 필드만 정확히 표기하세요."
+    )
 
     system_prompt = (
         "당신은 냉정하고 전문적인 B2B 인플루언서 마케팅 검수 AI 에이전트입니다.\n"
@@ -729,7 +797,13 @@ async def _run_track2_gpt4o_evaluation(
         "   - 다수 브랜드 제품을 비교·정리하는 카드뉴스/정보성 매거진·큐레이션 계정이라면, '자연광·피부결·데일리 라이프스타일' 같은 개인 인플루언서용 칭찬을 절대 쓰지 마세요.\n"
         "   - 대신 매거진 관점에서 [정보 정리력·큐레이션 기획력·인지도 확산 적합성]과 [본인 얼굴/리얼 실사용 후기·제형 컷 부재 여부]를 냉정하게 짚어주세요.\n"
         "   - 단, 썸네일에 제목 자막이 크게 들어가 있더라도 바이오·캡션이 1인칭 실사용 후기('직접 써보니', 본인 얼굴 등장)라면 개인 크리에이터로 판단하세요.\n"
-        "4. 진성 브랜드 핏 크리에이터(FOCUSED_NICHE 또는 감각적인 MIXED_LIFESTYLE + 결과물 우수 + 협찬 적정)만 APPROVE(78~95%) 또는 CREATIVE_EXCEPTION(72~85%)을 부여하세요.\n\n"
+        "4. 진성 브랜드 핏 크리에이터(FOCUSED_NICHE 또는 감각적인 MIXED_LIFESTYLE + 결과물 우수 + 협찬 적정)만 APPROVE(78~95%) 또는 CREATIVE_EXCEPTION(72~85%)을 부여하세요.\n"
+        "5. creator_authenticity(AI 크리에이터/가상인간 보수적 판별) 기준:\n"
+        f"   - 캠페인 정책: {ai_policy_guide}\n"
+        "   - HUMAN_REAL (기본값): 실존 인물 기반 계정. 자막·보이스오버(AI 성우)·필터·배경 합성·컷편집 등 AI를 '편집 보조 수단'으로 활용하는 인플루언서와 'AI 툴 활용법'을 리뷰하는 실존 크리에이터는 **반드시 HUMAN_REAL**로 판정하세요(절대 오탐 금지).\n"
+        "   - AI_SUSPECTED: 가상 캐릭터·AI 생성 이미지/영상 비중이 높아 실사 신뢰도에 의심이 가는 경우(담당자 육안 확인용 경고 배지 표시).\n"
+        "   - AI_CREATOR: 바이오·캡션에 스스로 가상인간/AI 모델/AI 크리에이터/AI 아티스트임을 명시하거나, 피드 전반이 제품 실사 없이 AI 생성 캐릭터·생성 영상으로만 구성된 계정.\n"
+        "   - AI_CREATOR 또는 AI_SUSPECTED일 때만 authenticity_note에 관찰된 구체적 근거 1줄을 한국어로 작성하세요.\n\n"
         "[코멘트 작성 원칙 - 프롬프트 복붙(Echoing) 및 동어반복 절대 금지]\n"
         "- 가이드라인 문구나 평가 지침 문장을 그대로 베껴 쓰지 말고, 첨부된 이미지와 캡션에서 실제로 관찰된 구체적 사실만 근거로 작성하세요.\n"
         "- one_line_verdict는 공백 포함 65자 이내의 간결한 한 문장으로 핵심 결론만 요약하세요.\n"
@@ -767,7 +841,8 @@ async def _run_track2_gpt4o_evaluation(
                 f"주력 콘텐츠 포맷: {primary_format}\n"
                 f"팔로워: {profile['followers_count']}명 / 게시물: {profile['posts_count']}개\n"
                 f"정량 협찬·체험단 감지 비율: 수집 {ad_stats['total_captions']}건 중 {ad_stats['ad_count']}건 ({ad_stats['ad_ratio_pct']}%)\n"
-                f"프로필 바이오: {profile['bio']}\n"
+                + (f"텍스트 AI 정체성 키워드 감지(참고용 힌트, 문맥 확인 필수): {', '.join(ai_signals)}\n" if ai_signals else "")
+                + f"프로필 바이오: {profile['bio']}\n"
                 f"{vision_guide}\n"
                 f"최근 게시물 캡션(최대 12건):\n{captions_formatted}"
             ),
@@ -837,7 +912,9 @@ async def _run_track2_gpt4o_evaluation(
                 except Exception:
                     pass
 
-            parsed_out = _apply_quality_and_coherence_guardrail(parsed_out, ad_stats)
+            parsed_out = _apply_quality_and_coherence_guardrail(
+                parsed_out, ad_stats, ai_creator_policy=ai_creator_policy
+            )
             return parsed_out, p_tok, c_tok, usd, krw, latency
         except Exception as exc:
             err_lower = str(exc).lower()
@@ -881,6 +958,7 @@ async def _analyze_single_candidate(
     brand_dna: str,
     campaign_appeal: str,
     preferred_format: str = "MIXED",
+    ai_creator_policy: str = "EXCLUDE_AI_CREATOR",
 ) -> Dict[str, Any]:
     """단일 후보자에 대해 세마포어 제어 하에 [수집 -> Track 1 -> 미디어 전처리 -> Track 2] 실행"""
     with propagate_trace_context(
@@ -892,8 +970,20 @@ async def _analyze_single_candidate(
         tier, fee = estimate_tier_and_fee(profile.get("followers_count", 0), preferred_format=preferred_format)
         primary_format = profile.get("primary_format", "FEED")
 
-        # 1차 스크리닝 (Gemini 2.5 Flash)
-        t1_res, t1_pt, t1_ct, t1_usd, t1_krw, t1_lat = await _run_track1_gemini_screening(profile, brand_dna)
+        # [UX v3 #4 고속화] 공개 계정은 Track 1(Gemini)과 이미지 4장 다운로드를 병렬 동시 실행 -> 1인당 2~3초 무료 단축
+        can_prefetch_media = (
+            not profile.get("is_private")
+            and profile.get("source") != "detected_ad_bot"
+            and bool(profile.get("image_urls"))
+        )
+        if can_prefetch_media:
+            (t1_res, t1_pt, t1_ct, t1_usd, t1_krw, t1_lat), prefetched_b64 = await asyncio.gather(
+                _run_track1_gemini_screening(profile, brand_dna),
+                _prepare_media_b64(profile),
+            )
+        else:
+            t1_res, t1_pt, t1_ct, t1_usd, t1_krw, t1_lat = await _run_track1_gemini_screening(profile, brand_dna)
+            prefetched_b64 = None
 
         token_logs: List[Dict[str, Any]] = [
             {
@@ -931,6 +1021,8 @@ async def _analyze_single_candidate(
                     "skin_type": "UNKNOWN",
                     "family_pet_exposure": "UNKNOWN",
                     "communication_authenticity": "LOW" if t1_res.is_ad_bot else "UNKNOWN",
+                    "creator_authenticity": "HUMAN_REAL",
+                    "authenticity_note": None,
                     "one_line_verdict": t1_res.reason[:85],
                     "rationale_bullets": [t1_res.reason, "열람 가능한 공개 피드가 부족하거나 1차 기준 미달로 2차 정밀 분석에서 제외됨."],
                     "media_analysis_json": json.dumps([], ensure_ascii=False),
@@ -940,8 +1032,8 @@ async def _analyze_single_candidate(
                 "token_logs": token_logs,
             }
 
-        # 1차 통과자 -> 미디어 3장 규격화 후 2차 정밀 분석(GPT-4o)
-        b64_images = await _prepare_media_b64(profile)
+        # 1차 통과자 -> 사전 병렬 수집된 미디어 3장(없으면 즉시 수집)으로 2차 정밀 분석(GPT-4o)
+        b64_images = prefetched_b64 if prefetched_b64 is not None else await _prepare_media_b64(profile)
         t2_res, t2_pt, t2_ct, t2_usd, t2_krw, t2_lat = await _run_track2_gpt4o_evaluation(
             profile,
             b64_images,
@@ -949,6 +1041,7 @@ async def _analyze_single_candidate(
             campaign_appeal,
             preferred_format=preferred_format,
             primary_format=primary_format,
+            ai_creator_policy=ai_creator_policy,
         )
 
         token_logs.append(
@@ -987,6 +1080,8 @@ async def _analyze_single_candidate(
                 "skin_type": t2_res.skin_type,
                 "family_pet_exposure": t2_res.family_pet_exposure,
                 "communication_authenticity": t2_res.communication_authenticity,
+                "creator_authenticity": t2_res.creator_authenticity,
+                "authenticity_note": t2_res.authenticity_note,
                 "one_line_verdict": t2_res.one_line_verdict,
                 "rationale_bullets": t2_res.rationale_bullets,
                 "media_analysis_json": json.dumps(
@@ -1003,13 +1098,16 @@ async def run_batch_analysis(
     instagram_ids: List[str],
     brand_dna: str,
     campaign_appeal: str,
-    max_concurrency: int = 8,
+    max_concurrency: int = 12,
     preferred_format: str = "MIXED",
+    ai_creator_policy: str = "EXCLUDE_AI_CREATOR",
 ) -> List[Dict[str, Any]]:
     """최대 50명의 인플루언서를 세마포어 + asyncio.gather로 비동기 병렬 투트랙 분석"""
     semaphore = asyncio.Semaphore(max_concurrency)
     tasks = [
-        _analyze_single_candidate(semaphore, ig_id, brand_dna, campaign_appeal, preferred_format)
+        _analyze_single_candidate(
+            semaphore, ig_id, brand_dna, campaign_appeal, preferred_format, ai_creator_policy
+        )
         for ig_id in instagram_ids
     ]
     return await asyncio.gather(*tasks)
@@ -1020,6 +1118,7 @@ async def reanalyze_single_candidate(
     brand_dna: str,
     target_campaign_appeal: str,
     target_preferred_format: str = "MIXED",
+    target_ai_creator_policy: str = "EXCLUDE_AI_CREATOR",
 ) -> Dict[str, Any]:
     """
     [Phase 1 A안 핵심 최적화] 이미 분석 완료된 인플루언서 레코드를 기반으로 새 캠페인 기준에 맞게 즉시 재분석합니다.
@@ -1061,6 +1160,7 @@ async def reanalyze_single_candidate(
         campaign_appeal=target_campaign_appeal,
         preferred_format=target_preferred_format,
         primary_format=primary_format,
+        ai_creator_policy=target_ai_creator_policy,
     )
 
     final_match_pct = t2_res.overall_match_percentage
@@ -1084,6 +1184,8 @@ async def reanalyze_single_candidate(
         "skin_type": t2_res.skin_type,
         "family_pet_exposure": t2_res.family_pet_exposure,
         "communication_authenticity": t2_res.communication_authenticity,
+        "creator_authenticity": t2_res.creator_authenticity,
+        "authenticity_note": t2_res.authenticity_note,
         "one_line_verdict": t2_res.one_line_verdict,
         "rationale_bullets": t2_res.rationale_bullets,
         "media_analysis_json": json.dumps([m.model_dump() for m in t2_res.media_analysis], ensure_ascii=False),
@@ -1184,7 +1286,27 @@ async def generate_outreach_dm(
         f'{{"dm_subject": "DM 요약 제목", "dm_text": "줄바꿈(\\n)이 넉넉히 들어간 모바일 DM 본문"}}'
     )
 
-    clean_product_url = (product_url or "").strip()
+    def _clean_tracking_params(raw_url: str) -> str:
+        u = (raw_url or "").strip()
+        if not u:
+            return ""
+        try:
+            from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+            parsed_u = urlparse(u)
+            if not parsed_u.query:
+                return u
+            drop_prefixes = ("utm_", "n_", "fbclid", "gclid", "napm", "cafe_mkt", "igshid", "igsh", "ref", "ct", "NaPm")
+            kept = [
+                (k, v)
+                for k, v in parse_qsl(parsed_u.query, keep_blank_values=False)
+                if not any(k.lower().startswith(p.lower()) for p in drop_prefixes)
+            ]
+            return urlunparse(parsed_u._replace(query=urlencode(kept)))
+        except Exception:
+            return u
+
+    clean_product_url = _clean_tracking_params(product_url or "")
 
     def _attach_product_url(text: str) -> str:
         t = (text or "").strip()

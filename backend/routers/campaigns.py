@@ -193,6 +193,7 @@ async def create_campaign(
         product_url=req.product_url,
         product_image_url=image_url,
         preferred_format=req.preferred_format or "MIXED",
+        ai_creator_policy=req.ai_creator_policy or "EXCLUDE_AI_CREATOR",
         status=req.status or "READY",
         start_date=req.start_date,
         end_date=req.end_date,
@@ -267,6 +268,8 @@ async def update_campaign(
             campaign.product_image_url = extracted
     if req.product_image_url is not None:
         campaign.product_image_url = req.product_image_url
+    if req.ai_creator_policy is not None:
+        campaign.ai_creator_policy = req.ai_creator_policy
     if req.status is not None:
         campaign.status = req.status
     if req.start_date is not None:
@@ -414,6 +417,7 @@ async def upload_and_analyze_candidates(
         brand_dna=brand_dna_text,
         campaign_appeal=campaign.campaign_appeal,
         preferred_format=getattr(campaign, "preferred_format", None) or "MIXED",
+        ai_creator_policy=getattr(campaign, "ai_creator_policy", None) or "EXCLUDE_AI_CREATOR",
     )
 
     saved_items: List[schemas.InfluencerResultItem] = []
@@ -444,6 +448,8 @@ async def upload_and_analyze_candidates(
             skin_type=rdata["skin_type"],
             family_pet_exposure=rdata["family_pet_exposure"],
             communication_authenticity=rdata["communication_authenticity"],
+            creator_authenticity=rdata.get("creator_authenticity") or "HUMAN_REAL",
+            authenticity_note=rdata.get("authenticity_note"),
             one_line_verdict=rdata["one_line_verdict"],
             rationale_json=json.dumps(rdata["rationale_bullets"], ensure_ascii=False),
             media_analysis_json=rdata["media_analysis_json"],
@@ -497,6 +503,8 @@ async def upload_and_analyze_candidates(
                 skin_type=db_result.skin_type,
                 family_pet_exposure=db_result.family_pet_exposure,
                 communication_authenticity=db_result.communication_authenticity,
+                creator_authenticity=getattr(db_result, "creator_authenticity", None) or "HUMAN_REAL",
+                authenticity_note=getattr(db_result, "authenticity_note", None),
                 one_line_verdict=db_result.one_line_verdict,
                 rationale_bullets=rdata["rationale_bullets"],
                 thumbnails=json.loads(rdata["thumbnails_json"]) if rdata.get("thumbnails_json") else [],
@@ -544,6 +552,56 @@ async def upload_and_analyze_candidates(
     )
 
 
+@router.post("/shorten-url")
+async def shorten_product_url(
+    req: schemas.ProductUrlParseRequest,
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    [UX v3 #1] 긴 제품 링크에서 추적 파라미터(utm_, fbclid, NaPm 등)를 1차 제거하고,
+    무료 TinyURL API로 짧은 링크를 생성해 반환합니다.
+    """
+    from urllib.parse import parse_qsl, quote, urlencode, urlparse, urlunparse
+
+    raw_url = (req.url or "").strip()
+    if not raw_url:
+        raise HTTPException(status_code=400, detail="단축할 URL을 입력해 주세요.")
+    if not raw_url.startswith(("http://", "https://")):
+        raw_url = "https://" + raw_url
+
+    # 1단계: 추적 파라미터 제거 (클린 브랜드 URL)
+    clean_url = raw_url
+    try:
+        p = urlparse(raw_url)
+        if p.query:
+            drop_prefixes = ("utm_", "n_", "fbclid", "gclid", "napm", "cafe_mkt", "igshid", "igsh", "ref", "ct")
+            kept = [
+                (k, v)
+                for k, v in parse_qsl(p.query, keep_blank_values=False)
+                if not any(k.lower().startswith(dp) for dp in drop_prefixes)
+            ]
+            clean_url = urlunparse(p._replace(query=urlencode(kept)))
+    except Exception:
+        clean_url = raw_url
+
+    # 2단계: TinyURL 무료 API로 단축 링크 생성 (실패 시 클린 URL 반환)
+    short_url = clean_url
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            r = await client.get(f"https://tinyurl.com/api-create.php?url={quote(clean_url, safe='')}")
+            if r.status_code == 200 and r.text.strip().startswith("http"):
+                short_url = r.text.strip()
+    except Exception:
+        short_url = clean_url
+
+    return {
+        "original_url": raw_url,
+        "clean_url": clean_url,
+        "short_url": short_url,
+        "shortened": short_url != raw_url,
+    }
+
+
 @router.post("/parse-product-url", response_model=schemas.ProductUrlParseResponse)
 async def parse_product_url_metadata(
     req: schemas.ProductUrlParseRequest,
@@ -568,40 +626,145 @@ async def parse_product_url_metadata(
     }
     product_name: Optional[str] = None
     product_image_url: Optional[str] = None
+    product_description: Optional[str] = None
+
+    # 호스팅 플랫폼 기본 타이틀 / 차단 페이지 노이즈 필터
+    _NOISE_TITLES = {
+        "카페24", "cafe24", "카페24 쇼핑몰", "네이버", "naver", "스마트스토어",
+        "네이버 스마트스토어", "쿠팡", "coupang", "올리브영", "로그인", "login",
+        "접근 제한", "access denied", "just a moment...", "403 forbidden", "404 not found",
+        "홈", "home", "index", "shopping mall",
+    }
+
+    def _clean_product_title(raw: str) -> Optional[str]:
+        t = re.sub(r"\s+", " ", (raw or "")).strip()
+        if not t:
+            return None
+        t = re.split(r"\s*[\|\-–—:]\s*(?=[^\|\-–—:]{1,25}$)", t)[0].strip() or t
+        t = re.sub(r"^(카페24|cafe24)\s*[-|:]?\s*", "", t, flags=re.I).strip()
+        low = t.lower()
+        if not t or len(t) < 2 or low in _NOISE_TITLES:
+            return None
+        return t[:100]
+
+    def _extract_from_url_slug(url_str: str) -> Optional[str]:
+        try:
+            from urllib.parse import unquote, urlparse
+
+            path_parts = [unquote(p).strip() for p in urlparse(url_str).path.split("/") if p.strip()]
+            if "product" in [p.lower() for p in path_parts]:
+                idx = [p.lower() for p in path_parts].index("product")
+                if idx + 1 < len(path_parts):
+                    slug = path_parts[idx + 1]
+                    if not slug.isdigit() and slug.lower() not in ("detail.html", "list.html"):
+                        cleaned = re.sub(r"[-_]+", " ", slug).strip()
+                        return _clean_product_title(cleaned)
+        except Exception:
+            pass
+        return None
 
     try:
         async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
             resp = await client.get(target, headers=headers)
             if resp.status_code < 400:
                 soup = BeautifulSoup(resp.text, "html.parser")
-                # 제목 추출 (og:title 우선 -> <title>)
-                title_tag = (
-                    soup.find("meta", attrs={"property": "og:title"})
-                    or soup.find("meta", attrs={"name": "og:title"})
-                    or soup.find("meta", attrs={"name": "twitter:title"})
-                )
-                raw_title = (title_tag.get("content") or "").strip() if title_tag else ""
-                if not raw_title and soup.title and soup.title.string:
-                    raw_title = soup.title.string.strip()
 
-                if raw_title:
-                    # 쇼핑몰 접미사 노이즈 제거 (예: "제품명 | 올리브영", "제품명 - 네이버 스마트스토어")
-                    cleaned = re.split(r"\s*[\|\-–—:]\s*(?=[^\|\-–—:]{1,25}$)", raw_title)[0].strip()
-                    product_name = (cleaned or raw_title)[:100]
+                # 1순위: JSON-LD (@type: Product -> name / image)
+                for ld_script in soup.find_all("script", attrs={"type": "application/ld+json"}):
+                    try:
+                        ld_data = json.loads(ld_script.string or "")
+                        items = ld_data if isinstance(ld_data, list) else [ld_data]
+                        for obj in items:
+                            if not isinstance(obj, dict):
+                                continue
+                            obj_type = str(obj.get("@type") or "").lower()
+                            if "product" in obj_type and obj.get("name"):
+                                cand = _clean_product_title(str(obj.get("name")))
+                                if cand:
+                                    product_name = cand
+                                if not product_image_url and obj.get("image"):
+                                    img_v = obj["image"]
+                                    img_u = img_v[0] if isinstance(img_v, list) and img_v else (img_v if isinstance(img_v, str) else None)
+                                    if img_u:
+                                        product_image_url = urljoin(str(resp.url), img_u.strip())
+                                if not product_description and obj.get("description"):
+                                    product_description = re.sub(r"\s+", " ", str(obj["description"])).strip()[:800]
+                                break
+                        if product_name:
+                            break
+                    except Exception:
+                        continue
+
+                # 2순위: 국내 주요 쇼핑몰(카페24/아임웹/고도몰/올리브영 등) 상품명 DOM 셀렉터
+                if not product_name:
+                    for selector in (
+                        ".headingArea h2",
+                        ".infoArea h2",
+                        ".prd_name",
+                        ".product_title",
+                        ".item_detail_tit h3",
+                        "h1",
+                    ):
+                        el = soup.select_one(selector)
+                        if el:
+                            cand = _clean_product_title(el.get_text(" ", strip=True))
+                            if cand:
+                                product_name = cand
+                                break
+
+                # 3순위: OpenGraph / Twitter 메타 제목 (호스팅 기본명 제외)
+                if not product_name:
+                    for attrs in (
+                        {"property": "og:title"},
+                        {"name": "og:title"},
+                        {"name": "twitter:title"},
+                    ):
+                        t_tag = soup.find("meta", attrs=attrs)
+                        if t_tag and t_tag.get("content"):
+                            cand = _clean_product_title(t_tag.get("content"))
+                            if cand:
+                                product_name = cand
+                                break
+
+                # 4순위: URL 경로 슬러그 복원 (카페24 /product/제품명/번호/)
+                if not product_name:
+                    product_name = _extract_from_url_slug(str(resp.url)) or _extract_from_url_slug(target)
+
+                # 5순위: HTML <title> (최후 수단, 노이즈 필터 통과 시)
+                if not product_name and soup.title and soup.title.string:
+                    product_name = _clean_product_title(soup.title.string)
 
                 # 이미지 추출
-                for attrs in (
-                    {"property": "og:image"},
-                    {"name": "og:image"},
-                    {"name": "twitter:image"},
-                    {"property": "twitter:image"},
-                ):
-                    img_tag = soup.find("meta", attrs=attrs)
-                    if img_tag and img_tag.get("content"):
-                        product_image_url = urljoin(str(resp.url), img_tag["content"].strip())
-                        break
+                if not product_image_url:
+                    for attrs in (
+                        {"property": "og:image"},
+                        {"name": "og:image"},
+                        {"name": "twitter:image"},
+                        {"property": "twitter:image"},
+                    ):
+                        img_tag = soup.find("meta", attrs=attrs)
+                        if img_tag and img_tag.get("content"):
+                            product_image_url = urljoin(str(resp.url), img_tag["content"].strip())
+                            break
+
+                # 제품 설명 텍스트 추출 (가이드라인 자동 초안의 핵심 근거)
+                if not product_description:
+                    for attrs in (
+                        {"property": "og:description"},
+                        {"name": "description"},
+                        {"name": "twitter:description"},
+                    ):
+                        d_tag = soup.find("meta", attrs=attrs)
+                        if d_tag and d_tag.get("content"):
+                            d_txt = re.sub(r"\s+", " ", d_tag["content"]).strip()
+                            if len(d_txt) >= 10:
+                                product_description = d_txt[:800]
+                                break
     except Exception:
         pass
+
+    if not product_name:
+        product_name = _extract_from_url_slug(target)
 
     month_label = f"{datetime.now().month}월"
     suggested_title = f"{month_label} {product_name} 체험단" if product_name else None
@@ -611,11 +774,102 @@ async def parse_product_url_metadata(
         product_name=product_name,
         suggested_title=suggested_title,
         product_image_url=product_image_url,
+        product_description=product_description,
         message=(
             "제품 정보를 자동으로 불러왔습니다."
             if product_name
             else "페이지에서 제품명을 자동 추출하지 못했습니다. 제품명을 직접 입력해 주세요."
         ),
+    )
+
+
+@router.post("/generate-guidelines", response_model=schemas.GuidelineDraftResponse)
+async def generate_campaign_guidelines_draft(
+    req: schemas.GuidelineDraftRequest,
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    [UX v3 #2] 브랜드 DNA가 아닌 '이 제품 자체(제품명 + 제품 페이지 설명 + 마케터 1줄 의도)'를
+    1순위 근거로 5대 캠페인 가이드라인 초안을 1초 내(~0.3원)로 자동 생성합니다.
+    """
+    import asyncio
+    import os
+    from openai import AsyncOpenAI
+
+    prod_name = req.product_name.strip()
+    prod_desc = (req.product_description or "").strip()
+    brief = (req.campaign_brief or "").strip()
+    fmt = (req.preferred_format or "MIXED").upper()
+    fmt_kr = "릴스 숏폼" if fmt == "REELS" else ("피드 이미지" if fmt == "FEED" else "릴스·피드 혼합")
+
+    latest_dna = current_user.brand_dnas[-1] if current_user.brand_dnas else None
+    brand_dna_ref = (latest_dna.full_dna_text or "")[:300] if latest_dna else ""
+
+    prompt = (
+        "당신은 한국 B2B 인플루언서 마케팅 실무 전략가입니다.\n"
+        "아래 [홍보 제품 정보]와 [마케터 핵심 의도]를 최우선으로 반영하여, "
+        "이 제품만을 위한 인스타그램 협찬 캠페인 5대 가이드라인 초안을 한국어로 작성하세요.\n"
+        "주의: 브랜드 DNA는 참고용 보조 톤일 뿐이며, 반드시 '이번 제품'의 특성과 타깃에 맞게 구체적으로 작성하세요.\n\n"
+        f"[홍보 제품명]: {prod_name}\n"
+        f"[제품 페이지 설명]: {prod_desc or '(미제공 - 제품명 기반으로 추론)'}\n"
+        f"[마케터 1줄 핵심 의도]: {brief or '(미입력)'}\n"
+        f"[희망 콘텐츠 포맷]: {fmt_kr}\n"
+        f"[참고 브랜드 DNA (보조)]: {brand_dna_ref or '(없음)'}\n\n"
+        "반드시 아래 5개 키를 가진 순수 JSON 객체로만 응답하세요 (각 항목은 실무 마케터가 바로 쓸 수 있게 1줄, 20~55자):\n"
+        '{"g1": "타깃 고객", "g2": "콘텐츠 무드", "g3": "핵심 메시지", "g4": "필수 조건", "g5": "제외 조건"}'
+    )
+
+    parsed = None
+    gemini_key = (os.getenv("GEMINI_API_Key") or os.getenv("GEMINI_API_KEY") or "").strip()
+    if gemini_key:
+        try:
+            from google import genai
+
+            def _call_gem():
+                client = genai.Client(api_key=gemini_key)
+                return client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=prompt,
+                    config={"response_mime_type": "application/json"},
+                )
+
+            resp = await asyncio.to_thread(_call_gem)
+            parsed = json.loads((resp.text or "").strip())
+        except Exception:
+            parsed = None
+
+    if not parsed:
+        openai_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+        if openai_key:
+            try:
+                client = AsyncOpenAI(api_key=openai_key)
+                o_resp = await client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    messages=[{"role": "user", "content": prompt}],
+                    response_format={"type": "json_object"},
+                    temperature=0.4,
+                )
+                parsed = json.loads(o_resp.choices[0].message.content)
+            except Exception:
+                parsed = None
+
+    if isinstance(parsed, dict) and all(str(parsed.get(k) or "").strip() for k in ("g1", "g2", "g3", "g4", "g5")):
+        return schemas.GuidelineDraftResponse(
+            g1=str(parsed["g1"]).strip(),
+            g2=str(parsed["g2"]).strip(),
+            g3=str(parsed["g3"]).strip(),
+            g4=str(parsed["g4"]).strip(),
+            g5=str(parsed["g5"]).strip(),
+            message=f"'{prod_name}' 맞춤 5대 가이드라인 초안을 생성했습니다. 필요한 항목만 수정해 주세요.",
+        )
+
+    return schemas.GuidelineDraftResponse(
+        g1=f"{prod_name} 실사용 관심도가 높은 20~30대 핵심 타깃층",
+        g2="제품의 실제 사용 장면이 돋보이는 깔끔하고 진정성 있는 데일리 톤",
+        g3=brief or f"{prod_name}의 핵심 강점과 실사용 만족감을 솔직한 후기로 전달",
+        g4=f"제품 정면 노출 및 실사용 컷 포함 · {fmt_kr} · 공개 계정 필수",
+        g5="전단지형 저품질 광고 계정, 과도한 보정, 동종 경쟁 제품 동시 노출 제외",
+        message="기본 제품 맞춤 초안을 채워드렸습니다. 캠페인 의도에 맞게 다듬어 주세요.",
     )
 
 
@@ -728,6 +982,8 @@ async def refresh_campaign_account_status(
                 skin_type=r.skin_type,
                 family_pet_exposure=r.family_pet_exposure,
                 communication_authenticity=r.communication_authenticity,
+                creator_authenticity=getattr(r, "creator_authenticity", None) or "HUMAN_REAL",
+                authenticity_note=getattr(r, "authenticity_note", None),
                 one_line_verdict=r.one_line_verdict,
                 rationale_bullets=bullets,
                 thumbnails=thumbs,
@@ -735,7 +991,9 @@ async def refresh_campaign_account_status(
                 negotiation_memo=getattr(r, "negotiation_memo", None),
                 tracking_carrier=getattr(r, "tracking_carrier", None),
                 tracking_number=getattr(r, "tracking_number", None),
+                shipping_status=getattr(r, "shipping_status", None) or "NOT_SHIPPED",
                 shipped_at=getattr(r, "shipped_at", None),
+                delivered_at=getattr(r, "delivered_at", None),
                 due_date=getattr(r, "due_date", None),
                 submitted_post_url=getattr(r, "submitted_post_url", None),
                 fulfillment_report=f_report,
@@ -754,6 +1012,118 @@ async def refresh_campaign_account_status(
         checked_count=len(rows),
         updated_to_unavailable_count=updated_unavail,
         results=items,
+    )
+
+
+@router.post("/{campaign_id}/check-uploads", response_model=schemas.CampaignUploadCheckResponse)
+async def check_campaign_uploads(
+    campaign_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    [비용 0원 업로드 시그널 일괄 확인]
+    진행/선정 후보들의 최근 공개 피드 캡션을 LLM 호출 없이 가볍게 스캔하여
+    브랜드명·제품명 키워드 또는 협찬 태그가 감지되면 업로드 시그널을 반환합니다.
+    """
+    campaign = (
+        db.query(models.Campaign)
+        .filter(models.Campaign.id == campaign_id, models.Campaign.user_id == current_user.id)
+        .first()
+    )
+    if not campaign:
+        raise HTTPException(status_code=404, detail="캠페인을 찾을 수 없습니다.")
+
+    targets = (
+        db.query(models.InfluencerResult)
+        .filter(models.InfluencerResult.campaign_id == campaign.id)
+        .all()
+    )
+    active_targets = [
+        r
+        for r in targets
+        if r.approval_state == "APPROVED" or (r.negotiation_status in ("NEGOTIATING", "ACCEPTED"))
+    ]
+    if not active_targets:
+        return schemas.CampaignUploadCheckResponse(
+            message="확인할 진행 후보가 없습니다.",
+            campaign_id=campaign.id,
+            checked_count=0,
+            detected_count=0,
+            signals=[],
+        )
+
+    # 매칭 키워드 풀 구성 (브랜드명 + 제품명 핵심 단어 2자 이상)
+    keywords: List[str] = []
+    if current_user.company_name:
+        keywords.append(current_user.company_name.strip().lower())
+    if campaign.product_name:
+        for tok in re.split(r"[\s/\-_()\[\],]+", campaign.product_name):
+            t = tok.strip().lower()
+            if len(t) >= 2 and not t.isdigit():
+                keywords.append(t)
+    keywords = list(dict.fromkeys(keywords))
+
+    live_map = await check_live_account_statuses([r.instagram_id for r in active_targets])
+    signals: List[schemas.UploadSignalItem] = []
+    detected_count = 0
+
+    for r in active_targets:
+        if r.submitted_post_url or r.is_human_confirmed:
+            detected_count += 1
+            signals.append(
+                schemas.UploadSignalItem(
+                    result_id=r.id,
+                    instagram_id=r.instagram_id,
+                    detected=True,
+                    matched_keyword="제출 완료",
+                    evidence="업로드 게시물 URL 또는 검수 완료 기록이 이미 등록되어 있습니다.",
+                )
+            )
+            continue
+
+        prof = live_map.get(r.instagram_id.strip().lstrip("@").lower()) or {}
+        captions = prof.get("captions") or []
+        matched_kw = None
+        matched_cap = None
+        for cap in captions:
+            low_cap = (cap or "").lower()
+            for kw in keywords:
+                if kw in low_cap:
+                    matched_kw = kw
+                    matched_cap = (cap or "").strip()[:120]
+                    break
+            if matched_kw:
+                break
+
+        if matched_kw:
+            detected_count += 1
+            signals.append(
+                schemas.UploadSignalItem(
+                    result_id=r.id,
+                    instagram_id=r.instagram_id,
+                    detected=True,
+                    matched_keyword=matched_kw,
+                    evidence=f"최근 피드에서 '{matched_kw}' 언급 감지: {matched_cap}",
+                )
+            )
+        else:
+            signals.append(
+                schemas.UploadSignalItem(
+                    result_id=r.id,
+                    instagram_id=r.instagram_id,
+                    detected=False,
+                    matched_keyword=None,
+                    evidence=None,
+                )
+            )
+
+    return schemas.CampaignUploadCheckResponse(
+        message=f"총 {len(active_targets)}명 확인 완료 · {detected_count}건의 업로드 시그널을 감지했습니다.",
+        campaign_id=campaign.id,
+        checked_count=len(active_targets),
+        detected_count=detected_count,
+        signals=signals,
     )
 
 
@@ -887,6 +1257,7 @@ async def analyze_discovered_influencers(
         brand_dna=brand_dna_text,
         campaign_appeal=campaign.campaign_appeal,
         preferred_format=getattr(campaign, "preferred_format", None) or "MIXED",
+        ai_creator_policy=getattr(campaign, "ai_creator_policy", None) or "EXCLUDE_AI_CREATOR",
     )
 
     saved_items: List[schemas.InfluencerResultItem] = []
@@ -917,6 +1288,8 @@ async def analyze_discovered_influencers(
             skin_type=rdata["skin_type"],
             family_pet_exposure=rdata["family_pet_exposure"],
             communication_authenticity=rdata["communication_authenticity"],
+            creator_authenticity=rdata.get("creator_authenticity") or "HUMAN_REAL",
+            authenticity_note=rdata.get("authenticity_note"),
             one_line_verdict=rdata["one_line_verdict"],
             rationale_json=json.dumps(rdata["rationale_bullets"], ensure_ascii=False),
             media_analysis_json=rdata["media_analysis_json"],
@@ -970,6 +1343,8 @@ async def analyze_discovered_influencers(
                 skin_type=db_result.skin_type,
                 family_pet_exposure=db_result.family_pet_exposure,
                 communication_authenticity=db_result.communication_authenticity,
+                creator_authenticity=getattr(db_result, "creator_authenticity", None) or "HUMAN_REAL",
+                authenticity_note=getattr(db_result, "authenticity_note", None),
                 one_line_verdict=db_result.one_line_verdict,
                 rationale_bullets=rdata["rationale_bullets"],
                 thumbnails=json.loads(rdata["thumbnails_json"]) if rdata.get("thumbnails_json") else [],
@@ -1073,6 +1448,8 @@ def get_campaign_results(
                 skin_type=r.skin_type,
                 family_pet_exposure=r.family_pet_exposure,
                 communication_authenticity=r.communication_authenticity,
+                creator_authenticity=getattr(r, "creator_authenticity", None) or "HUMAN_REAL",
+                authenticity_note=getattr(r, "authenticity_note", None),
                 one_line_verdict=r.one_line_verdict,
                 rationale_bullets=bullets,
                 thumbnails=thumbs,
@@ -1080,7 +1457,9 @@ def get_campaign_results(
                 negotiation_memo=getattr(r, "negotiation_memo", None),
                 tracking_carrier=getattr(r, "tracking_carrier", None),
                 tracking_number=getattr(r, "tracking_number", None),
+                shipping_status=getattr(r, "shipping_status", None) or "NOT_SHIPPED",
                 shipped_at=getattr(r, "shipped_at", None),
+                delivered_at=getattr(r, "delivered_at", None),
                 due_date=getattr(r, "due_date", None),
                 submitted_post_url=getattr(r, "submitted_post_url", None),
                 fulfillment_report=f_report,
@@ -1164,6 +1543,8 @@ def compare_candidates(
                 skin_type=r.skin_type,
                 family_pet_exposure=r.family_pet_exposure,
                 communication_authenticity=r.communication_authenticity,
+                creator_authenticity=getattr(r, "creator_authenticity", None) or "HUMAN_REAL",
+                authenticity_note=getattr(r, "authenticity_note", None),
                 one_line_verdict=r.one_line_verdict,
                 rationale_bullets=bullets,
                 media_analysis=media_list,
@@ -1172,7 +1553,9 @@ def compare_candidates(
                 negotiation_memo=getattr(r, "negotiation_memo", None),
                 tracking_carrier=getattr(r, "tracking_carrier", None),
                 tracking_number=getattr(r, "tracking_number", None),
+                shipping_status=getattr(r, "shipping_status", None) or "NOT_SHIPPED",
                 shipped_at=getattr(r, "shipped_at", None),
+                delivered_at=getattr(r, "delivered_at", None),
                 due_date=getattr(r, "due_date", None),
                 submitted_post_url=getattr(r, "submitted_post_url", None),
                 fulfillment_report=f_report,
@@ -1330,6 +1713,7 @@ async def reanalyze_result_in_campaign(
         brand_dna=brand_dna_text,
         target_campaign_appeal=target_campaign.campaign_appeal or "",
         target_preferred_format=target_campaign.preferred_format or "MIXED",
+        target_ai_creator_policy=getattr(target_campaign, "ai_creator_policy", None) or "EXCLUDE_AI_CREATOR",
     )
 
     if existing_in_target:
@@ -1342,6 +1726,8 @@ async def reanalyze_result_in_campaign(
         target_record.skin_type = new_eval["skin_type"]
         target_record.family_pet_exposure = new_eval["family_pet_exposure"]
         target_record.communication_authenticity = new_eval["communication_authenticity"]
+        target_record.creator_authenticity = new_eval.get("creator_authenticity") or "HUMAN_REAL"
+        target_record.authenticity_note = new_eval.get("authenticity_note")
         target_record.one_line_verdict = new_eval["one_line_verdict"]
         target_record.rationale_json = json.dumps(new_eval["rationale_bullets"], ensure_ascii=False)
         target_record.media_analysis_json = new_eval["media_analysis_json"]
@@ -1363,6 +1749,8 @@ async def reanalyze_result_in_campaign(
             skin_type=new_eval["skin_type"],
             family_pet_exposure=new_eval["family_pet_exposure"],
             communication_authenticity=new_eval["communication_authenticity"],
+            creator_authenticity=new_eval.get("creator_authenticity") or "HUMAN_REAL",
+            authenticity_note=new_eval.get("authenticity_note"),
             one_line_verdict=new_eval["one_line_verdict"],
             rationale_json=json.dumps(new_eval["rationale_bullets"], ensure_ascii=False),
             media_analysis_json=new_eval["media_analysis_json"],
@@ -1405,6 +1793,8 @@ async def reanalyze_result_in_campaign(
         skin_type=target_record.skin_type,
         family_pet_exposure=target_record.family_pet_exposure,
         communication_authenticity=target_record.communication_authenticity,
+        creator_authenticity=getattr(target_record, "creator_authenticity", None) or "HUMAN_REAL",
+        authenticity_note=getattr(target_record, "authenticity_note", None),
         one_line_verdict=target_record.one_line_verdict,
         rationale_bullets=bullets,
         thumbnails=thumbs,

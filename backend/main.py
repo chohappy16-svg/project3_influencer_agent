@@ -48,6 +48,8 @@ try:
                 _conn.execute(text("ALTER TABLE campaigns ADD COLUMN product_url VARCHAR(500)"))
             if "product_image_url" not in _camp_cols:
                 _conn.execute(text("ALTER TABLE campaigns ADD COLUMN product_image_url VARCHAR(500)"))
+            if "ai_creator_policy" not in _camp_cols:
+                _conn.execute(text("ALTER TABLE campaigns ADD COLUMN ai_creator_policy VARCHAR(30) DEFAULT 'EXCLUDE_AI_CREATOR'"))
         if "influencer_results" in _insp.get_table_names():
             _res_cols = [c["name"] for c in _insp.get_columns("influencer_results")]
             if "primary_format" not in _res_cols:
@@ -60,8 +62,12 @@ try:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN tracking_carrier VARCHAR(50)"))
             if "tracking_number" not in _res_cols:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN tracking_number VARCHAR(50)"))
+            if "shipping_status" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN shipping_status VARCHAR(30) DEFAULT 'NOT_SHIPPED'"))
             if "shipped_at" not in _res_cols:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN shipped_at VARCHAR(20)"))
+            if "delivered_at" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN delivered_at VARCHAR(20)"))
             if "due_date" not in _res_cols:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN due_date VARCHAR(20)"))
             if "submitted_post_url" not in _res_cols:
@@ -70,6 +76,10 @@ try:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN fulfillment_report TEXT"))
             if "is_human_confirmed" not in _res_cols:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN is_human_confirmed BOOLEAN DEFAULT FALSE"))
+            if "creator_authenticity" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN creator_authenticity VARCHAR(30) DEFAULT 'HUMAN_REAL'"))
+            if "authenticity_note" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN authenticity_note TEXT"))
 except Exception as _mig_err:
     print("DB 마이그레이션 확인 알림:", _mig_err)
 

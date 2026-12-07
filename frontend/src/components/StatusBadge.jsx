@@ -79,3 +79,27 @@ export function ApprovalStateBadge({ state }) {
     </span>
   );
 }
+
+export function AiCreatorBadge({ authenticity, note }) {
+  if (authenticity !== 'AI_CREATOR' && authenticity !== 'AI_SUSPECTED') {
+    return null;
+  }
+  const isConfirmedAi = authenticity === 'AI_CREATOR';
+  return (
+    <span
+      title={
+        note ||
+        (isConfirmedAi
+          ? '가상인간 또는 AI 생성 콘텐츠 중심 계정으로 판별되었습니다.'
+          : 'AI 생성 이미지·영상 비중이 높아 담당자 육안 확인을 권장합니다.')
+      }
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border shrink-0 whitespace-nowrap ${
+        isConfirmedAi
+          ? 'bg-violet-50 text-violet-700 border-violet-200'
+          : 'bg-amber-50 text-amber-700 border-amber-200'
+      }`}
+    >
+      {isConfirmedAi ? '🤖 AI 크리에이터' : '⚠️ AI 생성 의심'}
+    </span>
+  );
+}
