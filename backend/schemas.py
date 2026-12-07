@@ -9,7 +9,7 @@ Pydantic v2 입출력 스키마 및 환각(Hallucination) 통제 AI Structured O
 import re
 from datetime import datetime
 from typing import List, Literal, Optional
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 # ==============================================================================
@@ -129,8 +129,7 @@ class UserRead(BaseModel):
     company_name: Optional[str] = None
     created_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserMeResponse(BaseModel):
@@ -224,8 +223,7 @@ class CampaignResponse(BaseModel):
     total_candidates: int
     created_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class InfluencerResultItem(BaseModel):
@@ -264,8 +262,7 @@ class InfluencerResultItem(BaseModel):
     fulfillment_report: Optional[dict] = None
     is_human_confirmed: bool = False
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TokenUsageSummary(BaseModel):
