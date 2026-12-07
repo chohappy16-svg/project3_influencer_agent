@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, X, Sparkles, Loader2, Copy, Check, ExternalLink } from 'lucide-react';
+import { Mail, X, Sparkles, Loader2, Copy, Check, ExternalLink, Link2 } from 'lucide-react';
 import { campaignsApi } from '../api/client';
 
 function detectDefaultOfferType(candidate) {
@@ -18,6 +18,8 @@ export default function OutreachDmModal({ candidate, onClose }) {
   const [dmData, setDmData] = useState(null);
   const [editedText, setEditedText] = useState('');
   const [copied, setCopied] = useState(false);
+  const [shortening, setShortening] = useState(false);
+  const [shortenNotice, setShortenNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const fetchOutreachDm = async (target, nextTone, nextOfferType, nextAdditional) => {
@@ -73,6 +75,33 @@ export default function OutreachDmModal({ candidate, onClose }) {
     }
   };
 
+  const handleShortenLink = async () => {
+    const match = (editedText || '').match(/https?:\/\/[^\s)>\]]+/);
+    if (!match) return;
+    const rawUrl = match[0].replace(/[.,!?;:]+$/, '');
+    if (rawUrl.includes('tinyurl.com/')) {
+      setShortenNotice('이미 단축된 링크입니다.');
+      setTimeout(() => setShortenNotice(''), 2000);
+      return;
+    }
+    setShortening(true);
+    setShortenNotice('');
+    try {
+      const res = await campaignsApi.shortenUrl(rawUrl);
+      if (res?.short_url) {
+        setEditedText((prev) => prev.replace(rawUrl, res.short_url));
+        setShortenNotice(res.shortened ? '짧은 링크로 교체됨!' : '추적 파라미터 정리됨');
+        setTimeout(() => setShortenNotice(''), 2500);
+      }
+    } catch {
+      setShortenNotice('단축 실패 (원본 유지)');
+      setTimeout(() => setShortenNotice(''), 2500);
+    } finally {
+      setShortening(false);
+    }
+  };
+
+  const hasUrlInText = /https?:\/\/[^\s)>\]]+/.test(editedText || '');
   const igUrl = `https://ig.me/m/${candidate.instagram_id}`;
 
   return (
@@ -200,13 +229,34 @@ export default function OutreachDmModal({ candidate, onClose }) {
               </div>
             )}
             <div>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between gap-2 mb-1">
                 <label className="text-[11px] font-semibold text-slate-500">
                   DM 본문 (직접 수정 후 복사할 수 있습니다)
                 </label>
-                {dmData?.model_used && (
-                  <span className="text-[10px] text-slate-400">생성 엔진: {dmData.model_used}</span>
-                )}
+                <div className="flex items-center gap-2">
+                  {shortenNotice && (
+                    <span className="text-[10px] font-semibold text-emerald-600">{shortenNotice}</span>
+                  )}
+                  {hasUrlInText && (
+                    <button
+                      type="button"
+                      disabled={shortening}
+                      onClick={handleShortenLink}
+                      title="DM 안의 긴 제품 링크를 짧은 링크(tinyurl)로 자동 변환합니다"
+                      className="px-2 py-0.5 rounded-md border border-slate-200 bg-white hover:border-brand-sky hover:text-brand-navy text-[10px] font-semibold text-slate-600 inline-flex items-center gap-1 transition disabled:opacity-50"
+                    >
+                      {shortening ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Link2 className="w-3 h-3 text-brand-sky" />
+                      )}
+                      링크 단축
+                    </button>
+                  )}
+                  {dmData?.model_used && (
+                    <span className="text-[10px] text-slate-400">생성 엔진: {dmData.model_used}</span>
+                  )}
+                </div>
               </div>
               <textarea
                 rows={10}
@@ -225,7 +275,7 @@ export default function OutreachDmModal({ candidate, onClose }) {
             rel="noopener noreferrer"
             className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:border-brand-navy hover:text-brand-navy inline-flex items-center gap-1.5 transition"
           >
-            인스타 프로필 열기 <ExternalLink className="w-3.5 h-3.5" />
+            인스타 DM 열기 <ExternalLink className="w-3.5 h-3.5" />
           </a>
           <div className="flex items-center gap-2">
             <button

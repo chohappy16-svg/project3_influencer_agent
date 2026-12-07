@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   Gift,
   Coins,
+  Link2,
 } from 'lucide-react';
 import { campaignsApi } from '../api/client';
 
@@ -34,6 +35,8 @@ export default function BatchOutreachDmModal({
   // { [resultId]: { loading, subject, text, error, sent } }
   const [drafts, setDrafts] = useState({});
   const [copiedId, setCopiedId] = useState(null);
+  const [shorteningId, setShorteningId] = useState(null);
+  const [shortenNotice, setShortenNotice] = useState('');
 
   const generateAllDrafts = useCallback(
     async (targetOffer, targetTone) => {
@@ -150,6 +153,47 @@ export default function BatchOutreachDmModal({
       setTimeout(() => setActiveIdx(nextUnsentIdx), 350);
     }
   };
+
+  const handleShortenCurrentLink = async () => {
+    const text = currentDraft.text || '';
+    const match = text.match(/https?:\/\/[^\s)>\]]+/);
+    if (!match) return;
+    const rawUrl = match[0].replace(/[.,!?;:]+$/, '');
+    if (rawUrl.includes('tinyurl.com/')) {
+      setShortenNotice('이미 단축된 링크입니다.');
+      setTimeout(() => setShortenNotice(''), 2000);
+      return;
+    }
+    setShorteningId(current.id);
+    setShortenNotice('');
+    try {
+      const res = await campaignsApi.shortenUrl(rawUrl);
+      if (res?.short_url) {
+        // 동일한 제품 링크가 포함된 모든 대기열 초안에도 한 번에 단축 링크 반영
+        setDrafts((prev) => {
+          const next = { ...prev };
+          Object.keys(next).forEach((key) => {
+            if (next[key]?.text && next[key].text.includes(rawUrl)) {
+              next[key] = {
+                ...next[key],
+                text: next[key].text.split(rawUrl).join(res.short_url),
+              };
+            }
+          });
+          return next;
+        });
+        setShortenNotice(res.shortened ? '링크 단축 완료 (전체 반영)' : '추적 파라미터 정리됨');
+        setTimeout(() => setShortenNotice(''), 2500);
+      }
+    } catch {
+      setShortenNotice('단축 실패');
+      setTimeout(() => setShortenNotice(''), 2000);
+    } finally {
+      setShorteningId(null);
+    }
+  };
+
+  const hasUrlInCurrent = /https?:\/\/[^\s)>\]]+/.test(currentDraft.text || '');
 
   const handleRegenerateCurrent = async () => {
     setDrafts((prev) => ({
@@ -320,15 +364,36 @@ export default function BatchOutreachDmModal({
                   내용을 자유롭게 수정한 뒤 아래 버튼을 누르면 복사 + DM 대화방 이동 + 다음 계정으로 자동 넘어갑니다.
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={currentDraft.loading}
-                onClick={handleRegenerateCurrent}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-600 inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3 h-3 ${currentDraft.loading ? 'animate-spin' : ''}`} />
-                다시 생성
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {shortenNotice && (
+                  <span className="text-[10px] font-semibold text-emerald-600">{shortenNotice}</span>
+                )}
+                {hasUrlInCurrent && !currentDraft.loading && (
+                  <button
+                    type="button"
+                    disabled={shorteningId === current.id}
+                    onClick={handleShortenCurrentLink}
+                    title="DM 안의 긴 제품 링크를 짧은 링크(tinyurl)로 일괄 변환합니다"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-brand-sky hover:text-brand-navy text-[11px] font-semibold text-slate-600 inline-flex items-center gap-1 transition disabled:opacity-50"
+                  >
+                    {shorteningId === current.id ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Link2 className="w-3 h-3 text-brand-sky" />
+                    )}
+                    링크 단축
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={currentDraft.loading}
+                  onClick={handleRegenerateCurrent}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-600 inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3 h-3 ${currentDraft.loading ? 'animate-spin' : ''}`} />
+                  다시 생성
+                </button>
+              </div>
             </div>
 
             {currentDraft.loading ? (

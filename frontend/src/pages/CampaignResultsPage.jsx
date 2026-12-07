@@ -581,8 +581,8 @@ export default function CampaignResultsPage({
         <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {[
-              { id: 'APPROVE', label: '적합' },
               { id: 'ALL', label: `전체 (${totalCount})` },
+              { id: 'APPROVE', label: '적합' },
               { id: 'CREATIVE_EXCEPTION', label: '예외 추천' },
               { id: 'REVIEW_NEEDED', label: `검토 필요 (${reviewNeededCount})` },
               { id: 'ISSUES', label: `부적합 (${rejectedAllCount})` },

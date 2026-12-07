@@ -544,6 +544,56 @@ async def upload_and_analyze_candidates(
     )
 
 
+@router.post("/shorten-url")
+async def shorten_product_url(
+    req: schemas.ProductUrlParseRequest,
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    [UX v3 #1] 긴 제품 링크에서 추적 파라미터(utm_, fbclid, NaPm 등)를 1차 제거하고,
+    무료 TinyURL API로 짧은 링크를 생성해 반환합니다.
+    """
+    from urllib.parse import parse_qsl, quote, urlencode, urlparse, urlunparse
+
+    raw_url = (req.url or "").strip()
+    if not raw_url:
+        raise HTTPException(status_code=400, detail="단축할 URL을 입력해 주세요.")
+    if not raw_url.startswith(("http://", "https://")):
+        raw_url = "https://" + raw_url
+
+    # 1단계: 추적 파라미터 제거 (클린 브랜드 URL)
+    clean_url = raw_url
+    try:
+        p = urlparse(raw_url)
+        if p.query:
+            drop_prefixes = ("utm_", "n_", "fbclid", "gclid", "napm", "cafe_mkt", "igshid", "igsh", "ref", "ct")
+            kept = [
+                (k, v)
+                for k, v in parse_qsl(p.query, keep_blank_values=False)
+                if not any(k.lower().startswith(dp) for dp in drop_prefixes)
+            ]
+            clean_url = urlunparse(p._replace(query=urlencode(kept)))
+    except Exception:
+        clean_url = raw_url
+
+    # 2단계: TinyURL 무료 API로 단축 링크 생성 (실패 시 클린 URL 반환)
+    short_url = clean_url
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            r = await client.get(f"https://tinyurl.com/api-create.php?url={quote(clean_url, safe='')}")
+            if r.status_code == 200 and r.text.strip().startswith("http"):
+                short_url = r.text.strip()
+    except Exception:
+        short_url = clean_url
+
+    return {
+        "original_url": raw_url,
+        "clean_url": clean_url,
+        "short_url": short_url,
+        "shortened": short_url != raw_url,
+    }
+
+
 @router.post("/parse-product-url", response_model=schemas.ProductUrlParseResponse)
 async def parse_product_url_metadata(
     req: schemas.ProductUrlParseRequest,

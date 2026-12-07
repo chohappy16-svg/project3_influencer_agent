@@ -1196,7 +1196,27 @@ async def generate_outreach_dm(
         f'{{"dm_subject": "DM 요약 제목", "dm_text": "줄바꿈(\\n)이 넉넉히 들어간 모바일 DM 본문"}}'
     )
 
-    clean_product_url = (product_url or "").strip()
+    def _clean_tracking_params(raw_url: str) -> str:
+        u = (raw_url or "").strip()
+        if not u:
+            return ""
+        try:
+            from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+            parsed_u = urlparse(u)
+            if not parsed_u.query:
+                return u
+            drop_prefixes = ("utm_", "n_", "fbclid", "gclid", "napm", "cafe_mkt", "igshid", "igsh", "ref", "ct", "NaPm")
+            kept = [
+                (k, v)
+                for k, v in parse_qsl(parsed_u.query, keep_blank_values=False)
+                if not any(k.lower().startswith(p.lower()) for p in drop_prefixes)
+            ]
+            return urlunparse(parsed_u._replace(query=urlencode(kept)))
+        except Exception:
+            return u
+
+    clean_product_url = _clean_tracking_params(product_url or "")
 
     def _attach_product_url(text: str) -> str:
         t = (text or "").strip()
