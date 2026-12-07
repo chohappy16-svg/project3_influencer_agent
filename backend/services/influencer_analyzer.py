@@ -320,7 +320,7 @@ def _fetch_live_instagram_sync(instagram_id: str) -> Dict[str, Any]:
             resp = requests.get(
                 f"https://www.instagram.com/{clean_id}/",
                 headers={"User-Agent": ua, "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8"},
-                timeout=8,
+                timeout=4,
             )
             if not resp.ok:
                 continue
@@ -380,7 +380,7 @@ def _fetch_live_instagram_sync(instagram_id: str) -> Dict[str, Any]:
         emb_resp = requests.get(
             f"https://www.instagram.com/{clean_id}/embed/",
             headers={"User-Agent": "Mozilla/5.0"},
-            timeout=8,
+            timeout=4,
         )
         if emb_resp.ok:
             ctx_m = re.search(r'"contextJSON"\s*:\s*"((?:\\.|[^"\\])*)"', emb_resp.text)
@@ -503,8 +503,8 @@ async def _prepare_media_b64(profile_data: Dict[str, Any]) -> List[str]:
             pass
         return None, False
 
-    async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
-        downloaded = await asyncio.gather(*[_download_one(client, u) for u in urls[:9]])
+    async with httpx.AsyncClient(timeout=4.0, follow_redirects=True) as client:
+        downloaded = await asyncio.gather(*[_download_one(client, u) for u in urls[:4]])
 
     image_bytes_list: List[bytes] = []
     video_b64_fallback: List[str] = []
@@ -892,8 +892,20 @@ async def _analyze_single_candidate(
         tier, fee = estimate_tier_and_fee(profile.get("followers_count", 0), preferred_format=preferred_format)
         primary_format = profile.get("primary_format", "FEED")
 
-        # 1차 스크리닝 (Gemini 2.5 Flash)
-        t1_res, t1_pt, t1_ct, t1_usd, t1_krw, t1_lat = await _run_track1_gemini_screening(profile, brand_dna)
+        # [UX v3 #4 고속화] 공개 계정은 Track 1(Gemini)과 이미지 4장 다운로드를 병렬 동시 실행 -> 1인당 2~3초 무료 단축
+        can_prefetch_media = (
+            not profile.get("is_private")
+            and profile.get("source") != "detected_ad_bot"
+            and bool(profile.get("image_urls"))
+        )
+        if can_prefetch_media:
+            (t1_res, t1_pt, t1_ct, t1_usd, t1_krw, t1_lat), prefetched_b64 = await asyncio.gather(
+                _run_track1_gemini_screening(profile, brand_dna),
+                _prepare_media_b64(profile),
+            )
+        else:
+            t1_res, t1_pt, t1_ct, t1_usd, t1_krw, t1_lat = await _run_track1_gemini_screening(profile, brand_dna)
+            prefetched_b64 = None
 
         token_logs: List[Dict[str, Any]] = [
             {
@@ -940,8 +952,8 @@ async def _analyze_single_candidate(
                 "token_logs": token_logs,
             }
 
-        # 1차 통과자 -> 미디어 3장 규격화 후 2차 정밀 분석(GPT-4o)
-        b64_images = await _prepare_media_b64(profile)
+        # 1차 통과자 -> 사전 병렬 수집된 미디어 3장(없으면 즉시 수집)으로 2차 정밀 분석(GPT-4o)
+        b64_images = prefetched_b64 if prefetched_b64 is not None else await _prepare_media_b64(profile)
         t2_res, t2_pt, t2_ct, t2_usd, t2_krw, t2_lat = await _run_track2_gpt4o_evaluation(
             profile,
             b64_images,
@@ -1003,7 +1015,7 @@ async def run_batch_analysis(
     instagram_ids: List[str],
     brand_dna: str,
     campaign_appeal: str,
-    max_concurrency: int = 8,
+    max_concurrency: int = 12,
     preferred_format: str = "MIXED",
 ) -> List[Dict[str, Any]]:
     """최대 50명의 인플루언서를 세마포어 + asyncio.gather로 비동기 병렬 투트랙 분석"""

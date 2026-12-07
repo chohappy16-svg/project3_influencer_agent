@@ -568,6 +568,7 @@ async def parse_product_url_metadata(
     }
     product_name: Optional[str] = None
     product_image_url: Optional[str] = None
+    product_description: Optional[str] = None
 
     # 호스팅 플랫폼 기본 타이틀 / 차단 페이지 노이즈 필터
     _NOISE_TITLES = {
@@ -628,6 +629,8 @@ async def parse_product_url_metadata(
                                     img_u = img_v[0] if isinstance(img_v, list) and img_v else (img_v if isinstance(img_v, str) else None)
                                     if img_u:
                                         product_image_url = urljoin(str(resp.url), img_u.strip())
+                                if not product_description and obj.get("description"):
+                                    product_description = re.sub(r"\s+", " ", str(obj["description"])).strip()[:800]
                                 break
                         if product_name:
                             break
@@ -685,6 +688,20 @@ async def parse_product_url_metadata(
                         if img_tag and img_tag.get("content"):
                             product_image_url = urljoin(str(resp.url), img_tag["content"].strip())
                             break
+
+                # 제품 설명 텍스트 추출 (가이드라인 자동 초안의 핵심 근거)
+                if not product_description:
+                    for attrs in (
+                        {"property": "og:description"},
+                        {"name": "description"},
+                        {"name": "twitter:description"},
+                    ):
+                        d_tag = soup.find("meta", attrs=attrs)
+                        if d_tag and d_tag.get("content"):
+                            d_txt = re.sub(r"\s+", " ", d_tag["content"]).strip()
+                            if len(d_txt) >= 10:
+                                product_description = d_txt[:800]
+                                break
     except Exception:
         pass
 
@@ -699,11 +716,102 @@ async def parse_product_url_metadata(
         product_name=product_name,
         suggested_title=suggested_title,
         product_image_url=product_image_url,
+        product_description=product_description,
         message=(
             "제품 정보를 자동으로 불러왔습니다."
             if product_name
             else "페이지에서 제품명을 자동 추출하지 못했습니다. 제품명을 직접 입력해 주세요."
         ),
+    )
+
+
+@router.post("/generate-guidelines", response_model=schemas.GuidelineDraftResponse)
+async def generate_campaign_guidelines_draft(
+    req: schemas.GuidelineDraftRequest,
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    [UX v3 #2] 브랜드 DNA가 아닌 '이 제품 자체(제품명 + 제품 페이지 설명 + 마케터 1줄 의도)'를
+    1순위 근거로 5대 캠페인 가이드라인 초안을 1초 내(~0.3원)로 자동 생성합니다.
+    """
+    import asyncio
+    import os
+    from openai import AsyncOpenAI
+
+    prod_name = req.product_name.strip()
+    prod_desc = (req.product_description or "").strip()
+    brief = (req.campaign_brief or "").strip()
+    fmt = (req.preferred_format or "MIXED").upper()
+    fmt_kr = "릴스 숏폼" if fmt == "REELS" else ("피드 이미지" if fmt == "FEED" else "릴스·피드 혼합")
+
+    latest_dna = current_user.brand_dnas[-1] if current_user.brand_dnas else None
+    brand_dna_ref = (latest_dna.full_dna_text or "")[:300] if latest_dna else ""
+
+    prompt = (
+        "당신은 한국 B2B 인플루언서 마케팅 실무 전략가입니다.\n"
+        "아래 [홍보 제품 정보]와 [마케터 핵심 의도]를 최우선으로 반영하여, "
+        "이 제품만을 위한 인스타그램 협찬 캠페인 5대 가이드라인 초안을 한국어로 작성하세요.\n"
+        "주의: 브랜드 DNA는 참고용 보조 톤일 뿐이며, 반드시 '이번 제품'의 특성과 타깃에 맞게 구체적으로 작성하세요.\n\n"
+        f"[홍보 제품명]: {prod_name}\n"
+        f"[제품 페이지 설명]: {prod_desc or '(미제공 - 제품명 기반으로 추론)'}\n"
+        f"[마케터 1줄 핵심 의도]: {brief or '(미입력)'}\n"
+        f"[희망 콘텐츠 포맷]: {fmt_kr}\n"
+        f"[참고 브랜드 DNA (보조)]: {brand_dna_ref or '(없음)'}\n\n"
+        "반드시 아래 5개 키를 가진 순수 JSON 객체로만 응답하세요 (각 항목은 실무 마케터가 바로 쓸 수 있게 1줄, 20~55자):\n"
+        '{"g1": "타깃 고객", "g2": "콘텐츠 무드", "g3": "핵심 메시지", "g4": "필수 조건", "g5": "제외 조건"}'
+    )
+
+    parsed = None
+    gemini_key = (os.getenv("GEMINI_API_Key") or os.getenv("GEMINI_API_KEY") or "").strip()
+    if gemini_key:
+        try:
+            from google import genai
+
+            def _call_gem():
+                client = genai.Client(api_key=gemini_key)
+                return client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=prompt,
+                    config={"response_mime_type": "application/json"},
+                )
+
+            resp = await asyncio.to_thread(_call_gem)
+            parsed = json.loads((resp.text or "").strip())
+        except Exception:
+            parsed = None
+
+    if not parsed:
+        openai_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+        if openai_key:
+            try:
+                client = AsyncOpenAI(api_key=openai_key)
+                o_resp = await client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    messages=[{"role": "user", "content": prompt}],
+                    response_format={"type": "json_object"},
+                    temperature=0.4,
+                )
+                parsed = json.loads(o_resp.choices[0].message.content)
+            except Exception:
+                parsed = None
+
+    if isinstance(parsed, dict) and all(str(parsed.get(k) or "").strip() for k in ("g1", "g2", "g3", "g4", "g5")):
+        return schemas.GuidelineDraftResponse(
+            g1=str(parsed["g1"]).strip(),
+            g2=str(parsed["g2"]).strip(),
+            g3=str(parsed["g3"]).strip(),
+            g4=str(parsed["g4"]).strip(),
+            g5=str(parsed["g5"]).strip(),
+            message=f"'{prod_name}' 맞춤 5대 가이드라인 초안을 생성했습니다. 필요한 항목만 수정해 주세요.",
+        )
+
+    return schemas.GuidelineDraftResponse(
+        g1=f"{prod_name} 실사용 관심도가 높은 20~30대 핵심 타깃층",
+        g2="제품의 실제 사용 장면이 돋보이는 깔끔하고 진정성 있는 데일리 톤",
+        g3=brief or f"{prod_name}의 핵심 강점과 실사용 만족감을 솔직한 후기로 전달",
+        g4=f"제품 정면 노출 및 실사용 컷 포함 · {fmt_kr} · 공개 계정 필수",
+        g5="전단지형 저품질 광고 계정, 과도한 보정, 동종 경쟁 제품 동시 노출 제외",
+        message="기본 제품 맞춤 초안을 채워드렸습니다. 캠페인 의도에 맞게 다듬어 주세요.",
     )
 
 

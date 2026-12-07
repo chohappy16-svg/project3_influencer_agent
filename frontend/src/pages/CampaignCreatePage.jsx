@@ -78,6 +78,10 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
   const [parsingUrl, setParsingUrl] = useState(false);
   const [urlNotice, setUrlNotice] = useState('');
   const [productImageUrl, setProductImageUrl] = useState(template?.product_image_url || '');
+  const [productDescription, setProductDescription] = useState('');
+  const [campaignBrief, setCampaignBrief] = useState('');
+  const [generatingGuidelines, setGeneratingGuidelines] = useState(false);
+  const [guidelineNotice, setGuidelineNotice] = useState('');
 
   const handleAutoFillFromUrl = async (rawUrl) => {
     const targetUrl = (rawUrl ?? productUrl).trim();
@@ -94,6 +98,7 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
         setTitle(res.suggested_title);
       }
       if (res.product_image_url) setProductImageUrl(res.product_image_url);
+      if (res.product_description) setProductDescription(res.product_description);
       setUrlNotice(res.message || '제품 정보를 자동으로 불러왔습니다.');
     } catch {
       setUrlNotice('페이지에서 정보를 자동으로 읽지 못했습니다. 제품명을 직접 입력해 주세요.');
@@ -102,18 +107,51 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
     }
   };
 
+  const handleGenerateGuidelines = async () => {
+    const pName = productName.trim() || title.trim();
+    if (!pName) {
+      setGuidelineNotice('먼저 위에서 홍보할 제품명을 입력하거나 제품 링크를 불러와 주세요.');
+      return;
+    }
+    setGeneratingGuidelines(true);
+    setGuidelineNotice('');
+    try {
+      const res = await campaignsApi.generateGuidelines({
+        product_name: pName,
+        product_url: productUrl.trim() || null,
+        product_description: productDescription.trim() || null,
+        campaign_brief: campaignBrief.trim() || null,
+        preferred_format: preferredFormat,
+      });
+      if (res.g1) setG1(res.g1);
+      if (res.g2) setG2(res.g2);
+      if (res.g3) setG3(res.g3);
+      if (res.g4) setG4(res.g4);
+      if (res.g5) setG5(res.g5);
+      setGuidelineNotice(res.message || '이 제품에 맞춘 5대 가이드라인 초안을 채웠습니다.');
+    } catch {
+      setGuidelineNotice('가이드라인 자동 생성 중 오류가 발생했습니다. 직접 입력해 주세요.');
+    } finally {
+      setGeneratingGuidelines(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
     setLoading(true);
 
-    const combinedAppeal = [
-      `1. 타깃 고객: ${g1}`,
-      `2. 콘텐츠 무드: ${g2}`,
-      `3. 핵심 메시지: ${g3}`,
-      `4. 필수 조건: ${g4}`,
-      `5. 제외 조건: ${g5}`,
-    ].join('\n');
+    const appealLines = [
+      g1.trim() ? `1. 타깃 고객: ${g1.trim()}` : null,
+      g2.trim() ? `2. 콘텐츠 무드: ${g2.trim()}` : null,
+      g3.trim() ? `3. 핵심 메시지: ${g3.trim()}` : null,
+      g4.trim() ? `4. 필수 조건: ${g4.trim()}` : null,
+      g5.trim() ? `5. 제외 조건: ${g5.trim()}` : null,
+    ].filter(Boolean);
+    const combinedAppeal =
+      appealLines.length > 0
+        ? appealLines.join('\n')
+        : `1. 제품 중심 리뷰: ${productName || title} 실사용 장점 및 진정성 있는 후기`;
 
     try {
       const created = await campaignsApi.create({
@@ -347,10 +385,41 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
           </div>
 
           <div className="pt-4 border-t border-slate-100">
-            <h2 className="text-base font-bold text-brand-navy">5대 가이드라인</h2>
-            <p className="text-xs text-slate-400 mt-0.5 mb-4">
-              제품과 캠페인 목표에 맞는 기준을 입력해 주세요. 입력한 항목이 AI 사전 매칭 및 사후 검수 기준으로 적용됩니다.
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <h2 className="text-base font-bold text-brand-navy">5대 가이드라인 (선택 수정)</h2>
+            </div>
+            <p className="text-xs text-slate-400 mb-3">
+              제품 상세 정보와 이번 캠페인 의도를 바탕으로 AI가 맞춤 초안을 채워드려요. 필요한 항목만 고치거나 비워두셔도 됩니다.
             </p>
+
+            {/* [UX v3 #2] 제품 페이지 + 마케터 1줄 의도 기반 AI 맞춤 가이드라인 자동 생성 */}
+            <div className="mb-4 p-3.5 rounded-xl bg-sky-50/60 border border-sky-200/80 space-y-2.5">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={campaignBrief}
+                  onChange={(e) => setCampaignBrief(e.target.value)}
+                  placeholder="이번 캠페인에서 꼭 강조하고 싶은 점 1줄 (선택, 예: 20대 직장인 출근용, 발색 지속력 강조)"
+                  className="flex-1 px-3 py-2 text-xs bg-white rounded-lg border border-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-brand-sky"
+                />
+                <button
+                  type="button"
+                  disabled={generatingGuidelines}
+                  onClick={handleGenerateGuidelines}
+                  className="px-4 py-2 rounded-lg bg-brand-navy hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition disabled:opacity-50"
+                >
+                  {generatingGuidelines ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-sky" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5 text-brand-sky" />
+                  )}
+                  {generatingGuidelines ? '초안 생성 중...' : '이 제품 맞춤 자동 채우기'}
+                </button>
+              </div>
+              {guidelineNotice && (
+                <p className="text-[11px] font-semibold text-brand-sky">{guidelineNotice}</p>
+              )}
+            </div>
 
             <div className="space-y-3">
               {[
@@ -400,7 +469,6 @@ export default function CampaignCreatePage({ user, template, onBack, onCreated }
                   </div>
                   <input
                     type="text"
-                    required
                     value={item.val}
                     onChange={(e) => item.set(e.target.value)}
                     placeholder={item.placeholder}

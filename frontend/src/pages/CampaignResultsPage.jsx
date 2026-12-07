@@ -49,6 +49,7 @@ export default function CampaignResultsPage({
   results,
   costSummary,
   uploadSummary = null,
+  bgPendingCount = 0,
   onDismissUploadSummary,
   onResultsReplaced,
   onDiscoveryAnalyzeComplete,
@@ -565,6 +566,16 @@ export default function CampaignResultsPage({
       </div>
 
       {/* Main List View Card */}
+      {bgPendingCount > 0 && (
+        <div className="px-4 py-3 rounded-2xl bg-sky-50 border border-sky-200 text-xs font-semibold text-brand-navy flex items-center gap-2.5 shadow-xs">
+          <RefreshCw className="w-4 h-4 text-brand-sky animate-spin shrink-0" />
+          <span>
+            나머지 <strong>{bgPendingCount}명</strong>의 후보를 백그라운드에서 정밀 분석 중입니다.
+            완료되는 즉시 목록 상단에 자동으로 추가됩니다.
+          </span>
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
         {/* Filter Bar */}
         <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">

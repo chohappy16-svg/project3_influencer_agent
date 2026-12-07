@@ -382,6 +382,24 @@ class ProductUrlParseResponse(BaseModel):
     product_name: Optional[str] = None
     suggested_title: Optional[str] = None
     product_image_url: Optional[str] = None
+    product_description: Optional[str] = None
+    message: str
+
+
+class GuidelineDraftRequest(BaseModel):
+    product_name: str = Field(..., min_length=1, max_length=120, description="홍보 대상 제품명")
+    product_url: Optional[str] = Field(default=None, description="제품 판매 페이지 URL (선택)")
+    product_description: Optional[str] = Field(default=None, description="제품 페이지에서 추출된 설명 텍스트 (선택)")
+    campaign_brief: Optional[str] = Field(default=None, max_length=300, description="마케터의 이번 캠페인 1줄 핵심 의도 (선택)")
+    preferred_format: Optional[str] = Field(default="MIXED", description="희망 포맷 (REELS / FEED / MIXED)")
+
+
+class GuidelineDraftResponse(BaseModel):
+    g1: str
+    g2: str
+    g3: str
+    g4: str
+    g5: str
     message: str
 
 

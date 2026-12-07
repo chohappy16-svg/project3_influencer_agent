@@ -132,6 +132,21 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
     setErrorMsg('');
     setAnalyzing(true);
     try {
+      // [UX v3 #4] 5명 초과 수기/CSV 입력은 첫 5명 먼저 결과 화면에 띄우고 나머지는 백그라운드 점진 로딩
+      const idsForProgressive = inputMode === 'manual' ? manualIds : (!isExcelFile ? previewIds : []);
+      if (idsForProgressive.length > 5) {
+        const firstChunk = idsForProgressive.slice(0, 5);
+        const remainingIds = idsForProgressive.slice(5);
+        const csvContent = 'instagram_id\n' + firstChunk.join('\n') + '\n';
+        const uploadTarget = new File([csvContent], 'progressive_chunk_1.csv', { type: 'text/csv' });
+        const res = await campaignsApi.uploadCandidateFile(campaign.id, uploadTarget);
+        setProgress(100);
+        setTimeout(() => {
+          onAnalysisComplete(res, remainingIds);
+        }, 300);
+        return;
+      }
+
       let uploadTarget = file;
       if (inputMode === 'manual') {
         const csvContent = 'instagram_id\n' + manualIds.join('\n') + '\n';
@@ -140,8 +155,8 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
       const res = await campaignsApi.uploadCandidateFile(campaign.id, uploadTarget);
       setProgress(100);
       setTimeout(() => {
-        onAnalysisComplete(res);
-      }, 350);
+        onAnalysisComplete(res, []);
+      }, 300);
     } catch (err) {
       setAnalyzing(false);
       const detail =
