@@ -290,7 +290,35 @@ export default function CandidateUploadPage({ campaign, onBack, onBackToForm, on
           <Check className="w-4 h-4 text-brand-mint" /> 캠페인 정보
         </span>
         <span className="text-slate-300">→</span>
-        <span className="text-brand-sky font-bold">02 후보 업로드</span>
+        <span className="text-brand-sky font-bold">02 후보 발굴 · 등록</span>
+      </div>
+
+      {/* [UX v3 #3] 최상단 1순위: AI 후보 자동 서칭 카드 (스킵하고 하단 직접 등록 가능) */}
+      <div className="bg-gradient-to-r from-indigo-50/90 via-sky-50/70 to-white rounded-2xl border border-indigo-200/80 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold">
+            <Sparkles className="w-3 h-3" /> 추천 시작 방법
+          </div>
+          <h2 className="text-base font-extrabold text-brand-navy">
+            아직 리스트가 없다면? AI가 맞는 인플루언서를 먼저 찾아드려요
+          </h2>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            <strong>{campaign?.product_name || campaign?.title}</strong> 기준으로 공개 활성 크리에이터를 자동 서칭하고,
+            마음에 드는 후보만 골라 정밀 분석을 실행할 수 있습니다. (이미 보유한 목록이 있다면 아래에서 바로 등록하세요)
+          </p>
+        </div>
+        <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowDiscoveryModal(true)}
+            className="px-5 py-3 rounded-xl bg-brand-navy hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm transition whitespace-nowrap"
+          >
+            <Sparkles className="w-4 h-4 text-brand-sky" /> AI 후보 자동 서칭 시작
+          </button>
+          <span className="text-[11px] text-slate-400 text-center sm:text-right">
+            건너뛰고 아래에서 파일/수기 등록 가능 ↓
+          </span>
+        </div>
       </div>
 
       {errorMsg && (

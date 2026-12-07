@@ -234,7 +234,9 @@ class InfluencerResultItem(BaseModel):
     negotiation_memo: Optional[str] = None
     tracking_carrier: Optional[str] = None
     tracking_number: Optional[str] = None
+    shipping_status: str = "NOT_SHIPPED"
     shipped_at: Optional[str] = None
+    delivered_at: Optional[str] = None
     due_date: Optional[str] = None
     submitted_post_url: Optional[str] = None
     fulfillment_report: Optional[dict] = None
@@ -297,7 +299,9 @@ class CompareCandidateItem(BaseModel):
     negotiation_memo: Optional[str] = None
     tracking_carrier: Optional[str] = None
     tracking_number: Optional[str] = None
+    shipping_status: str = "NOT_SHIPPED"
     shipped_at: Optional[str] = None
+    delivered_at: Optional[str] = None
     due_date: Optional[str] = None
     submitted_post_url: Optional[str] = None
     fulfillment_report: Optional[dict] = None
@@ -470,8 +474,10 @@ class OperationsUpdateRequest(BaseModel):
     negotiation_memo: Optional[str] = None
     tracking_carrier: Optional[str] = None
     tracking_number: Optional[str] = None
+    shipping_status: Optional[Literal["NOT_SHIPPED", "SHIPPED", "DELIVERED"]] = None
     shipped_at: Optional[str] = Field(default=None, description="발송일 (YYYY-MM-DD)")
-    due_date: Optional[str] = Field(default=None, description="마감일 (YYYY-MM-DD). 미입력 시 shipped_at + 7일 자동 계산")
+    delivered_at: Optional[str] = Field(default=None, description="배송완료일 (YYYY-MM-DD)")
+    due_date: Optional[str] = Field(default=None, description="마감일 (YYYY-MM-DD). 미입력 시 발송일/배송완료일 + 7일 자동 계산")
     submitted_post_url: Optional[str] = None
 
 
@@ -483,10 +489,28 @@ class OperationsResponse(BaseModel):
     negotiation_memo: Optional[str] = None
     tracking_carrier: Optional[str] = None
     tracking_number: Optional[str] = None
+    shipping_status: str = "NOT_SHIPPED"
     shipped_at: Optional[str] = None
+    delivered_at: Optional[str] = None
     due_date: Optional[str] = None
     submitted_post_url: Optional[str] = None
     is_human_confirmed: bool = False
+
+
+class UploadSignalItem(BaseModel):
+    result_id: int
+    instagram_id: str
+    detected: bool = False
+    matched_keyword: Optional[str] = None
+    evidence: Optional[str] = None
+
+
+class CampaignUploadCheckResponse(BaseModel):
+    message: str
+    campaign_id: int
+    checked_count: int
+    detected_count: int
+    signals: List[UploadSignalItem] = Field(default_factory=list)
 
 
 class FulfillmentCheckRequest(BaseModel):

@@ -272,6 +272,7 @@ export default function App() {
           onChangeCompareIds={setCompareIds}
           onUploadMore={() => setView('upload')}
           onDecisionUpdated={handleDecisionUpdated}
+          onCandidateUpdated={handleCandidateUpdated}
           onResultsDeleted={handleResultsDeleted}
           onRefreshCampaigns={fetchCampaigns}
           onSelectCampaign={handleSelectCampaign}
@@ -319,6 +320,7 @@ export default function App() {
           user={user}
           campaigns={campaigns}
           onDecisionUpdated={handleDecisionUpdated}
+          onCandidateUpdated={handleCandidateUpdated}
           onSelectDetail={(campObj, cand) => {
             setDetailOrigin('approved');
             setActiveCampaign(campObj);

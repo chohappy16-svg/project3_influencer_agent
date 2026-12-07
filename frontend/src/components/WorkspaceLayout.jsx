@@ -23,7 +23,7 @@ export default function WorkspaceLayout({
 
   const navItems = [
     { id: 'campaigns', label: '캠페인', icon: LayoutGrid, badge: campaignCount },
-    { id: 'approved', label: '선정 후보', icon: Users },
+    { id: 'approved', label: '진행 후보', icon: Users },
     { id: 'dna', label: '브랜드 DNA', icon: Dna },
     { id: 'settings', label: '설정', icon: Settings },
   ];
@@ -71,11 +71,10 @@ export default function WorkspaceLayout({
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${
-                  isActive
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${isActive
                     ? 'bg-white text-brand-navy font-bold shadow-sm'
                     : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                }`}
+                  }`}
               >
                 <span className="flex items-center gap-2.5">
                   <Icon className={`w-4 h-4 ${isActive ? 'text-brand-sky' : 'text-slate-400'}`} />
@@ -83,9 +82,8 @@ export default function WorkspaceLayout({
                 </span>
                 {item.badge !== undefined && (
                   <span
-                    className={`text-xs px-1.5 py-0.5 rounded-md font-bold ${
-                      isActive ? 'bg-slate-100 text-brand-navy' : 'text-slate-400'
-                    }`}
+                    className={`text-xs px-1.5 py-0.5 rounded-md font-bold ${isActive ? 'bg-slate-100 text-brand-navy' : 'text-slate-400'
+                      }`}
                   >
                     {item.badge}
                   </span>

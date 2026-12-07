@@ -60,8 +60,12 @@ try:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN tracking_carrier VARCHAR(50)"))
             if "tracking_number" not in _res_cols:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN tracking_number VARCHAR(50)"))
+            if "shipping_status" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN shipping_status VARCHAR(30) DEFAULT 'NOT_SHIPPED'"))
             if "shipped_at" not in _res_cols:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN shipped_at VARCHAR(20)"))
+            if "delivered_at" not in _res_cols:
+                _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN delivered_at VARCHAR(20)"))
             if "due_date" not in _res_cols:
                 _conn.execute(text("ALTER TABLE influencer_results ADD COLUMN due_date VARCHAR(20)"))
             if "submitted_post_url" not in _res_cols:

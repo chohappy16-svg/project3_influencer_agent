@@ -73,7 +73,7 @@ export default function OutreachDmModal({ candidate, onClose }) {
     }
   };
 
-  const igUrl = `https://www.instagram.com/${candidate.instagram_id}/`;
+  const igUrl = `https://ig.me/m/${candidate.instagram_id}`;
 
   return (
     <div
