@@ -12,6 +12,7 @@ import {
   Check,
   ShieldCheck,
   MessageSquare,
+  AlertTriangle,
 } from 'lucide-react';
 import { campaignsApi } from '../api/client';
 
