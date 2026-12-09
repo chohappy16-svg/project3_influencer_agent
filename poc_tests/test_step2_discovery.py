@@ -147,8 +147,8 @@ def test_langgraph_multi_round_expansion_loop():
                 }
         return out
 
-    with patch("services.discovery_graph.web_search_node", side_effect=fake_web_search), patch(
-        "services.discovery_graph.check_live_account_status_batch", side_effect=fake_live_check
+    with patch("services.discovery_graph.web_search_node", new=fake_web_search), patch(
+        "services.discovery_graph.check_live_account_status_batch", new=fake_live_check
     ):
         # 패치된 노드로 그래프 재컴파일하여 검증
         from services.discovery_graph import build_discovery_graph
