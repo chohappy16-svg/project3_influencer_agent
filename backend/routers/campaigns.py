@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy import func
@@ -159,6 +159,44 @@ async def extract_product_thumbnail(url: Optional[str]) -> Optional[str]:
     except Exception:
         return None
     return None
+
+
+@router.get("/image-proxy")
+async def proxy_instagram_image(url: str = Query(..., description="프록시할 외부 이미지 URL")):
+    """
+    인스타그램 CDN 이미지의 Cross-Origin-Resource-Policy(CORP) 브라우저 차단을 우회해
+    안전하게 이미지를 중계합니다 (허용 도메인 화이트리스트 적용).
+    """
+    target = (url or "").strip()
+    parsed = urlparse(target)
+    host = (parsed.hostname or "").lower()
+    allowed_hosts = ("cdninstagram.com", "fbcdn.net", "instagram.com")
+    if parsed.scheme not in ("http", "https") or not any(host.endswith(h) for h in allowed_hosts):
+        raise HTTPException(status_code=400, detail="허용되지 않은 이미지 도메인입니다.")
+
+    try:
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+            resp = await client.get(
+                target,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                    "Referer": "https://www.instagram.com/",
+                },
+            )
+            if resp.status_code != 200 or not resp.content:
+                raise HTTPException(status_code=404, detail="이미지를 불러올 수 없습니다.")
+            ctype = resp.headers.get("content-type", "image/jpeg").split(";")[0].strip()
+            if not ctype.startswith("image/"):
+                ctype = "image/jpeg"
+            return Response(
+                content=resp.content,
+                media_type=ctype,
+                headers={"Cache-Control": "public, max-age=3600"},
+            )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="이미지 프록시 요청 실패")
 
 
 @router.post("", response_model=schemas.CampaignResponse, status_code=status.HTTP_201_CREATED)

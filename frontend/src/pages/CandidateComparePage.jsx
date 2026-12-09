@@ -13,7 +13,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Check, X, ExternalLink, AlertCircle, Loader2, Plus, Scale } from 'lucide-react';
-import { campaignsApi } from '../api/client';
+import { campaignsApi, getSafeImageUrl } from '../api/client';
 import { ApprovalStateBadge, FitStatusBadge } from '../components/StatusBadge';
 import { InfoTooltip } from '../components/InfoTooltip';
 
@@ -250,8 +250,12 @@ export default function CandidateComparePage({
                             className="relative aspect-square rounded-xl overflow-hidden bg-slate-100 border border-slate-200/80 block"
                           >
                             <img
-                              src={tUrl}
+                              src={getSafeImageUrl(tUrl)}
                               alt={`@${c.instagram_id} 피드 ${idx + 1}`}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
                               className="w-full h-full object-cover"
                             />
                             {mInfo.aesthetic_score && (
@@ -422,8 +426,12 @@ export default function CandidateComparePage({
                             title={mInfo.scene_type_kr || `피드 ${idx + 1}`}
                           >
                             <img
-                              src={tUrl}
+                              src={getSafeImageUrl(tUrl)}
                               alt={`@${c.instagram_id} 피드 ${idx + 1}`}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
                               className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                             />
                             {mInfo.aesthetic_score && (

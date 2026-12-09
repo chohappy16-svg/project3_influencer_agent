@@ -38,7 +38,7 @@ import {
   OperationsTabPanel,
   FulfillmentTabPanel,
 } from '../components/CandidateOperationsTabs';
-import { campaignsApi } from '../api/client';
+import { campaignsApi, getSafeImageUrl } from '../api/client';
 
 const SKIN_MAP = {
   DRY: '건성',
@@ -425,15 +425,24 @@ export default function CandidateDetailPage({
                     <div className="relative aspect-square w-full bg-slate-200 overflow-hidden">
                       {thumbs[idx] ? (
                         <img
-                          src={thumbs[idx]}
+                          src={getSafeImageUrl(thumbs[idx])}
                           alt={`피드 ${idx + 1}`}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                            if (e.currentTarget.nextSibling) {
+                              e.currentTarget.nextSibling.style.display = 'flex';
+                            }
+                          }}
                           className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                         />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-sm font-bold text-slate-400">
-                          피드 0{idx + 1}
-                        </div>
-                      )}
+                      ) : null}
+                      <div
+                        className="w-full h-full items-center justify-center text-xs font-bold text-slate-400 px-3 text-center"
+                        style={{ display: thumbs[idx] ? 'none' : 'flex' }}
+                      >
+                        피드 0{idx + 1} (인스타에서 보기 ↗)
+                      </div>
                       <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-brand-navy/80 backdrop-blur-sm text-white text-[11px] font-bold">
                         0{idx + 1}
                       </span>

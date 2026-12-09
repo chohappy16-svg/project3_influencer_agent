@@ -42,7 +42,7 @@ import OutreachDmModal from '../components/OutreachDmModal';
 import BatchOutreachDmModal from '../components/BatchOutreachDmModal';
 import DiscoveryModal from '../components/DiscoveryModal';
 import { NegotiationBadge, DueDateBadge } from '../components/CandidateOperationsTabs';
-import { campaignsApi } from '../api/client';
+import { campaignsApi, getSafeImageUrl } from '../api/client';
 
 export default function CampaignResultsPage({
   campaign,
@@ -741,8 +741,9 @@ export default function CampaignResultsPage({
                           <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0 flex items-center justify-center">
                             {thumb ? (
                               <img
-                                src={thumb}
+                                src={getSafeImageUrl(thumb)}
                                 alt={r.instagram_id}
+                                referrerPolicy="no-referrer"
                                 className="w-full h-full object-cover"
                                 onError={(e) => {
                                   e.currentTarget.style.display = 'none';
@@ -968,8 +969,9 @@ export default function CampaignResultsPage({
                           <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0 flex items-center justify-center">
                             {thumb ? (
                               <img
-                                src={thumb}
+                                src={getSafeImageUrl(thumb)}
                                 alt={r.instagram_id}
+                                referrerPolicy="no-referrer"
                                 className="w-full h-full object-cover"
                                 onError={(e) => {
                                   e.currentTarget.style.display = 'none';

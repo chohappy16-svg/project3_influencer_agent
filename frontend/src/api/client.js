@@ -20,6 +20,15 @@ export const API_BASE_URL =
     ? `${window.location.protocol}//${window.location.hostname}:8001`
     : 'http://127.0.0.1:8001');
 
+export function getSafeImageUrl(url) {
+  if (!url) return '';
+  const trimmed = String(url).trim();
+  if (/cdninstagram\.com|fbcdn\.net/i.test(trimmed)) {
+    return `${API_BASE_URL}/api/campaigns/image-proxy?url=${encodeURIComponent(trimmed)}`;
+  }
+  return trimmed;
+}
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 120000,
