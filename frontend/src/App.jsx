@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { authApi, campaignsApi } from './api/client';
 import AuthOnboardingPage from './pages/AuthOnboardingPage';
 import WorkspaceLayout from './components/WorkspaceLayout';
@@ -32,6 +32,46 @@ export default function App() {
   const [compareIds, setCompareIds] = useState([]);
   const [cloneTemplate, setCloneTemplate] = useState(null);
 
+  const campaignsRef = useRef(campaigns);
+  campaignsRef.current = campaigns;
+  const activeCampaignRef = useRef(activeCampaign);
+  activeCampaignRef.current = activeCampaign;
+  const campaignResultsRef = useRef(campaignResults);
+  campaignResultsRef.current = campaignResults;
+  const activeCandidateRef = useRef(activeCandidate);
+  activeCandidateRef.current = activeCandidate;
+  const detailOriginRef = useRef(detailOrigin);
+  detailOriginRef.current = detailOrigin;
+  const compareIdsRef = useRef(compareIds);
+  compareIdsRef.current = compareIds;
+
+  const navigateTo = useCallback((nextView, options = {}) => {
+    const {
+      replace = false,
+      campaign = activeCampaignRef.current,
+      candidate = activeCandidateRef.current,
+      origin = detailOriginRef.current,
+      compare = compareIdsRef.current,
+    } = options;
+
+    setView(nextView);
+
+    if (typeof window === 'undefined') return;
+    const historyState = {
+      view: nextView,
+      campaignId: campaign?.id ?? null,
+      candidateId: candidate?.id ?? null,
+      detailOrigin: origin,
+      compareIds: Array.isArray(compare) ? compare : [],
+    };
+    const hash = `#/${nextView}`;
+    if (replace) {
+      window.history.replaceState(historyState, '', hash);
+    } else {
+      window.history.pushState(historyState, '', hash);
+    }
+  }, []);
+
   const fetchCampaigns = useCallback(async () => {
     setLoadingCampaigns(true);
     try {
@@ -44,8 +84,16 @@ export default function App() {
     }
   }, []);
 
-  // F5 새로고침 시 JWT 토큰 검증 및 사용자·브랜드 DNA 자동 복원
+  // F5 새로고침 시 JWT 토큰 검증 및 사용자·브랜드 DNA 자동 복원 + 초기 History 상태 등록
   useEffect(() => {
+    if (typeof window !== 'undefined' && !window.history.state?.view) {
+      window.history.replaceState(
+        { view: 'dashboard', campaignId: null, candidateId: null, detailOrigin: 'results', compareIds: [] },
+        '',
+        '#/dashboard'
+      );
+    }
+
     const token = localStorage.getItem('influenceops_token');
     if (!token) {
       setBooting(false);
@@ -65,9 +113,68 @@ export default function App() {
       });
   }, [fetchCampaigns]);
 
+  // 브라우저 뒤로가기(<) / 앞으로가기(>) popstate 이벤트 동기화
+  useEffect(() => {
+    const handlePopState = async (event) => {
+      const st = event.state;
+      if (!st || !st.view) {
+        setView('dashboard');
+        return;
+      }
+
+      if (st.detailOrigin) setDetailOrigin(st.detailOrigin);
+      if (Array.isArray(st.compareIds)) setCompareIds(st.compareIds);
+
+      const needsCampaign = ['upload', 'results', 'detail', 'compare'].includes(st.view);
+      let targetCamp = activeCampaignRef.current;
+
+      if (st.campaignId) {
+        const matched = campaignsRef.current.find((c) => c.id === st.campaignId);
+        if (matched) {
+          targetCamp = matched;
+          setActiveCampaign(matched);
+        }
+      }
+
+      if (needsCampaign && !targetCamp) {
+        setView('dashboard');
+        return;
+      }
+
+      if (st.campaignId && ['results', 'detail', 'compare'].includes(st.view)) {
+        const isDifferentCampaign = activeCampaignRef.current?.id !== st.campaignId;
+        if (isDifferentCampaign || campaignResultsRef.current.length === 0) {
+          try {
+            const rows = await campaignsApi.getResults(st.campaignId);
+            setCampaignResults(rows);
+            if (st.candidateId) {
+              const cand = rows.find((r) => r.id === st.candidateId);
+              if (cand) setActiveCandidate(cand);
+            }
+          } catch {
+            // ignore restore fetch error
+          }
+        } else if (st.candidateId) {
+          const cand = campaignResultsRef.current.find((r) => r.id === st.candidateId);
+          if (cand) setActiveCandidate(cand);
+        }
+      }
+
+      if (st.view === 'detail' && !st.candidateId && !activeCandidateRef.current) {
+        setView('results');
+        return;
+      }
+
+      setView(st.view);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const handleAuthSuccess = (userInfo) => {
     setUser(userInfo);
-    setView('dashboard');
+    navigateTo('dashboard', { replace: true, campaign: null, candidate: null, compare: [] });
     fetchCampaigns();
   };
 
@@ -77,7 +184,7 @@ export default function App() {
     setCampaigns([]);
     setActiveCampaign(null);
     setCampaignResults([]);
-    setView('dashboard');
+    navigateTo('dashboard', { replace: true, campaign: null, candidate: null, compare: [] });
   };
 
   const handleSelectCampaign = async (campaign, targetView = 'results') => {
@@ -86,10 +193,10 @@ export default function App() {
     setLastUploadSummary(null);
     setCompareIds([]);
     if (targetView === 'upload') {
-      setView('upload');
+      navigateTo('upload', { campaign, candidate: null, compare: [] });
       return;
     }
-    setView('results');
+    navigateTo('results', { campaign, candidate: null, compare: [] });
     setLoadingResults(true);
     try {
       const rows = await campaignsApi.getResults(campaign.id);
@@ -104,11 +211,11 @@ export default function App() {
   const handleCampaignCreated = (created) => {
     setCampaigns((prev) => [created, ...prev]);
     setActiveCampaign(created);
-    setView('upload');
+    navigateTo('upload', { campaign: created, candidate: null, compare: [] });
   };
 
   const handleAnalysisComplete = async (uploadRes, remainingIds = []) => {
-    setView('results');
+    navigateTo('results');
     setLoadingResults(true);
     setLastCostSummary(uploadRes?.cost_summary || null);
     setLastUploadSummary(
@@ -227,10 +334,10 @@ export default function App() {
       onLogout={handleLogout}
       onNavigate={(menuId) => {
         if (menuId === 'campaigns') {
-          setView('dashboard');
+          navigateTo('dashboard');
           fetchCampaigns();
         } else {
-          setView(menuId);
+          navigateTo(menuId);
         }
       }}
     >
@@ -241,15 +348,15 @@ export default function App() {
           loading={loadingCampaigns}
           onCreateClick={() => {
             setCloneTemplate(null);
-            setView('create');
+            navigateTo('create');
           }}
           onCloneCampaign={(camp) => {
             setCloneTemplate(camp);
-            setView('create');
+            navigateTo('create');
           }}
           onRefreshCampaigns={fetchCampaigns}
           onSelectCampaign={handleSelectCampaign}
-          onGoToDna={() => setView('dna')}
+          onGoToDna={() => navigateTo('dna')}
         />
       )}
 
@@ -259,7 +366,7 @@ export default function App() {
           template={cloneTemplate}
           onBack={() => {
             setCloneTemplate(null);
-            setView('dashboard');
+            navigateTo('dashboard');
           }}
           onCreated={(created) => {
             setCloneTemplate(null);
@@ -271,8 +378,8 @@ export default function App() {
       {view === 'upload' && activeCampaign && (
         <CandidateUploadPage
           campaign={activeCampaign}
-          onBack={() => setView('dashboard')}
-          onBackToForm={() => setView('create')}
+          onBack={() => navigateTo('dashboard')}
+          onBackToForm={() => navigateTo('create')}
           onAnalysisComplete={handleAnalysisComplete}
         />
       )}
@@ -291,7 +398,7 @@ export default function App() {
           loading={loadingResults}
           compareIds={compareIds}
           onChangeCompareIds={setCompareIds}
-          onUploadMore={() => setView('upload')}
+          onUploadMore={() => navigateTo('upload')}
           onDecisionUpdated={handleDecisionUpdated}
           onCandidateUpdated={handleCandidateUpdated}
           onResultsDeleted={handleResultsDeleted}
@@ -299,12 +406,12 @@ export default function App() {
           onSelectCampaign={handleSelectCampaign}
           onCompareSelected={(ids) => {
             setCompareIds(ids);
-            setView('compare');
+            navigateTo('compare', { compare: ids });
           }}
           onOpenDetail={(r) => {
             setDetailOrigin('results');
             setActiveCandidate(r);
-            setView('detail');
+            navigateTo('detail', { candidate: r, origin: 'results' });
           }}
         />
       )}
@@ -315,12 +422,12 @@ export default function App() {
           candidate={activeCandidate}
           allCandidates={campaignResults}
           compareIds={compareIds}
-          onBack={() => setView(detailOrigin === 'approved' ? 'approved' : 'results')}
+          onBack={() => navigateTo(detailOrigin === 'approved' ? 'approved' : 'results')}
           onDecisionUpdated={handleDecisionUpdated}
           onCandidateUpdated={handleCandidateUpdated}
           onStartCompare={(ids) => {
             setCompareIds(ids);
-            setView('compare');
+            navigateTo('compare', { compare: ids });
           }}
         />
       )}
@@ -331,7 +438,7 @@ export default function App() {
           selectedIds={compareIds}
           allCandidates={campaignResults}
           onUpdateCompareIds={setCompareIds}
-          onBack={() => setView('results')}
+          onBack={() => navigateTo('results')}
           onDecisionUpdated={handleDecisionUpdated}
         />
       )}
@@ -346,7 +453,7 @@ export default function App() {
             setDetailOrigin('approved');
             setActiveCampaign(campObj);
             setActiveCandidate(cand);
-            setView('detail');
+            navigateTo('detail', { campaign: campObj, candidate: cand, origin: 'approved' });
             if (campObj?.id) {
               campaignsApi
                 .getResults(campObj.id)
@@ -360,7 +467,7 @@ export default function App() {
       {view === 'dna' && (
         <BrandDnaSettingsPage
           user={user}
-          onBack={() => setView('dashboard')}
+          onBack={() => navigateTo('dashboard')}
           onUpdateLocalDna={(updated) => setUser((prev) => ({ ...prev, ...updated }))}
         />
       )}
@@ -368,7 +475,7 @@ export default function App() {
       {view === 'settings' && (
         <AccountSettingsPage
           user={user}
-          onGoToDna={() => setView('dna')}
+          onGoToDna={() => navigateTo('dna')}
           onLogout={handleLogout}
         />
       )}
