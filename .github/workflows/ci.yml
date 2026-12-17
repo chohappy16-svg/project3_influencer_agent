@@ -16,7 +16,7 @@ jobs:
 
     steps:
       - name: 체크아웃 소스코드
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Python 3.10 설정
         uses: actions/setup-python@v5
@@ -50,7 +50,7 @@ jobs:
 
     steps:
       - name: 체크아웃 소스코드
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Node.js 20 설정
         uses: actions/setup-node@v4
