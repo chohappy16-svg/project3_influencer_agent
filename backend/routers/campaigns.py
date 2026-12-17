@@ -33,6 +33,7 @@ import models
 import schemas
 from auth_utils import get_current_user
 from database import get_db
+from rate_limiter import enforce_ai_rate_limit
 from services.discovery_graph import run_influencer_discovery
 from services.influencer_analyzer import (
     check_live_account_status_batch,
@@ -390,7 +391,7 @@ def permanent_delete_campaign(
 async def upload_and_analyze_candidates(
     campaign_id: int,
     file: UploadFile = File(..., description="인스타그램 아이디 목록이 담긴 .xlsx, .csv 또는 .txt 파일 (최대 50명)"),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(enforce_ai_rate_limit("heavy")),
     db: Session = Depends(get_db),
 ):
     """
@@ -824,7 +825,7 @@ async def parse_product_url_metadata(
 @router.post("/generate-guidelines", response_model=schemas.GuidelineDraftResponse)
 async def generate_campaign_guidelines_draft(
     req: schemas.GuidelineDraftRequest,
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(enforce_ai_rate_limit("light")),
 ):
     """
     [UX v3 #2] 브랜드 DNA가 아닌 '이 제품 자체(제품명 + 제품 페이지 설명 + 마케터 1줄 의도)'를
@@ -1169,7 +1170,7 @@ async def check_campaign_uploads(
 async def discover_campaign_influencers(
     campaign_id: int,
     req: schemas.DiscoveryRequest,
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(enforce_ai_rate_limit("heavy")),
     db: Session = Depends(get_db),
 ):
     """
@@ -1233,7 +1234,7 @@ async def discover_campaign_influencers(
 async def analyze_discovered_influencers(
     campaign_id: int,
     req: schemas.DiscoveryAnalyzeRequest,
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(enforce_ai_rate_limit("heavy")),
     db: Session = Depends(get_db),
 ):
     """
@@ -1692,7 +1693,7 @@ def delete_candidate_result(
 async def reanalyze_result_in_campaign(
     result_id: int,
     req: schemas.ReAnalyzeRequest,
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(enforce_ai_rate_limit("heavy")),
     db: Session = Depends(get_db),
 ):
     """
@@ -1851,7 +1852,7 @@ async def reanalyze_result_in_campaign(
 async def generate_dm_for_influencer(
     result_id: int,
     req: schemas.GenerateDmRequest,
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(enforce_ai_rate_limit("light")),
     db: Session = Depends(get_db),
 ):
     """

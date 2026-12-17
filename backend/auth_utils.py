@@ -7,6 +7,7 @@ Bcrypt 단방향 비밀번호 해시 암호화 및 JWT(JSON Web Token) 발급·�
 
 import datetime
 import os
+import secrets
 from pathlib import Path
 from typing import Optional
 
@@ -23,7 +24,12 @@ from database import get_db
 ROOT_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(dotenv_path=ROOT_DIR / ".env")
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "influenceops-super-secret-jwt-key-change-in-prod")
+_ENV_JWT_SECRET = (os.getenv("JWT_SECRET_KEY") or "").strip()
+if _ENV_JWT_SECRET:
+    SECRET_KEY = _ENV_JWT_SECRET
+else:
+    # 코드에 고정 시크릿을 노출하지 않고 프로세스별 랜덤 키로 안전 폴백 (운영 .env에는 반드시 JWT_SECRET_KEY 설정)
+    SECRET_KEY = secrets.token_urlsafe(48)
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24시간 유지
 

@@ -19,6 +19,7 @@ import models
 import schemas
 from auth_utils import get_current_user
 from database import get_db
+from rate_limiter import enforce_ai_rate_limit
 from services.fulfillment_checker import run_fulfillment_check
 
 router = APIRouter(prefix="/api/results", tags=["Fulfillment & Operations"])
@@ -130,7 +131,7 @@ def update_result_operations(
 async def check_post_fulfillment(
     result_id: int,
     req: schemas.FulfillmentCheckRequest,
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(enforce_ai_rate_limit("light")),
     db: Session = Depends(get_db),
 ):
     """
