@@ -11,6 +11,8 @@ FastAPI 메인 서버 엔트리포인트 및 DB 초기화 스크립트
 ==============================================================================
 """
 
+import os
+
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
@@ -104,16 +106,21 @@ app.include_router(campaigns.router)
 app.include_router(campaigns.results_router)
 app.include_router(fulfillment.router)
 
-# 2. React(Vite) 프론트엔드 연동을 위한 CORS 허용 (로컬 개발 및 EC2 공인 IP 원활한 접속 지원)
+# 2. React(Vite) 프론트엔드 연동을 위한 CORS 허용 (명시적 출처 화이트리스트만 허용)
+_default_cors_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://16.178.177.137:5173",
+]
+_extra_cors_origins = [
+    o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()
+]
+_allowed_cors_origins = list(dict.fromkeys(_default_cors_origins + _extra_cors_origins))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://16.178.177.137:5173",
-    ],
-    allow_origin_regex=r"^https?://.*",
+    allow_origins=_allowed_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -38,15 +38,11 @@ def _resolve_postgresql_url() -> tuple[str, str]:
     pg_host = os.getenv("POSTGRES_HOST", "localhost").strip()
     pg_port = os.getenv("POSTGRES_PORT", "5432").strip()
 
-    # 후보 비밀번호 리스트 (.env의 POSTGRES_PASSWORD, DB_PASSWORD 및 흔히 쓰는 실습 비밀번호 순회)
+    # .env의 POSTGRES_PASSWORD / DB_PASSWORD만 사용 (코드 내 기본 비밀번호 하드코딩 금지)
     candidate_passwords = []
     for pw in (
         os.getenv("POSTGRES_PASSWORD"),
         os.getenv("DB_PASSWORD"),
-        "1234",
-        "abcd1234",
-        "postgres",
-        "0000",
     ):
         if pw and pw not in candidate_passwords:
             candidate_passwords.append(pw)
@@ -81,19 +77,22 @@ def _resolve_postgresql_url() -> tuple[str, str]:
                 except Exception:
                     continue
 
-    # PostgreSQL 접속이 아직 안 된 경우에도 서버가 죽지 않도록 기본 URL 구성 (또는 SQLite 폴백)
-    default_pw = quote_plus(os.getenv("POSTGRES_PASSWORD") or os.getenv("DB_PASSWORD") or "1234")
-    default_db = preferred_db or "mydb"
-    fallback_pg_url = f"postgresql+psycopg2://{pg_user}:{default_pw}@{pg_host}:{pg_port}/{default_db}"
-    try:
-        tmp_engine = create_engine(fallback_pg_url, pool_pre_ping=True, connect_args={"connect_timeout": 2})
-        with tmp_engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-        tmp_engine.dispose()
-        return fallback_pg_url, f"postgresql ({default_db})"
-    except Exception:
-        sqlite_path = ROOT_DIR / "backend" / "influenceops_local.db"
-        return f"sqlite:///{sqlite_path}", "sqlite_fallback (PostgreSQL 비밀번호 확인 필요)"
+    # 환경변수에 비밀번호가 없거나 PostgreSQL 접속 불가 시 로컬 SQLite 폴백
+    raw_default_pw = os.getenv("POSTGRES_PASSWORD") or os.getenv("DB_PASSWORD")
+    if raw_default_pw:
+        default_pw = quote_plus(raw_default_pw)
+        default_db = preferred_db or "influenceops"
+        fallback_pg_url = f"postgresql+psycopg2://{pg_user}:{default_pw}@{pg_host}:{pg_port}/{default_db}"
+        try:
+            tmp_engine = create_engine(fallback_pg_url, pool_pre_ping=True, connect_args={"connect_timeout": 2})
+            with tmp_engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            tmp_engine.dispose()
+            return fallback_pg_url, f"postgresql ({default_db})"
+        except Exception:
+            pass
+    sqlite_path = ROOT_DIR / "backend" / "influenceops_local.db"
+    return f"sqlite:///{sqlite_path}", "sqlite_fallback (PostgreSQL 비밀번호 확인 필요)"
 
 
 SQLALCHEMY_DATABASE_URL, ACTIVE_DB_MODE = _resolve_postgresql_url()

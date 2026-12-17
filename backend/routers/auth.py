@@ -28,6 +28,7 @@ from auth_utils import (
     verify_password,
 )
 from database import get_db
+from url_safety import validate_public_http_url
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 load_dotenv(dotenv_path=ROOT_DIR / ".env")
@@ -49,8 +50,16 @@ async def extract_brand_dna_from_url(url: str) -> str:
         "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8",
     }
     try:
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-            res = await client.get(url, headers=headers)
+        safe_url = validate_public_http_url(url)
+    except ValueError:
+        return (
+            "내부 네트워크 또는 허용되지 않은 URL은 자동 분석할 수 없습니다. "
+            "공개된 브랜드 공식 웹사이트 URL을 입력해 주세요."
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+            res = await client.get(safe_url, headers=headers)
             soup = BeautifulSoup(res.text, "html.parser")
             title = soup.title.string.strip() if soup.title and soup.title.string else ""
             meta_desc = ""

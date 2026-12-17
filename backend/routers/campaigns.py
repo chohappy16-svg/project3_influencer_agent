@@ -34,6 +34,7 @@ import schemas
 from auth_utils import get_current_user
 from database import get_db
 from rate_limiter import enforce_ai_rate_limit
+from url_safety import validate_public_http_url
 from services.discovery_graph import run_influencer_discovery
 from services.influencer_analyzer import (
     check_live_account_status_batch,
@@ -127,6 +128,10 @@ async def extract_product_thumbnail(url: Optional[str]) -> Optional[str]:
     target = url.strip()
     if not target.startswith(("http://", "https://")):
         target = "https://" + target
+    try:
+        target = validate_public_http_url(target)
+    except ValueError:
+        return None
 
     parsed_path = urlparse(target).path.lower()
     if parsed_path.endswith((".jpg", ".jpeg", ".png", ".webp", ".gif")):
@@ -655,6 +660,10 @@ async def parse_product_url_metadata(
         raise HTTPException(status_code=400, detail="제품 링크 URL을 입력해 주세요.")
     if not target.startswith(("http://", "https://")):
         target = "https://" + target
+    try:
+        target = validate_public_http_url(target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
     headers = {
         "User-Agent": (

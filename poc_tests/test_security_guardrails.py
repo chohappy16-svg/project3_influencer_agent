@@ -108,3 +108,36 @@ def test_daily_ai_cost_quota_blocks_with_429(monkeypatch):
         assert exc_info.value.status_code == 429
     finally:
         db.close()
+
+
+def test_ssrf_url_validator_blocks_internal_and_metadata_urls():
+    """SSRF 방어 유틸이 AWS 메타데이터·루프백·사설IP·내부 호스트를 차단하고 공개 URL만 허용하는지 검증"""
+    from url_safety import validate_public_http_url
+
+    blocked_urls = [
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:8000/metrics",
+        "http://localhost:5432/",
+        "http://10.0.0.1/admin",
+        "http://192.168.1.1/",
+        "http://db:5432/",
+        "file:///etc/passwd",
+    ]
+    for bad in blocked_urls:
+        with pytest.raises(ValueError):
+            validate_public_http_url(bad)
+
+    assert validate_public_http_url("https://www.innisfree.com/kr/ko/Main.do") == "https://www.innisfree.com/kr/ko/Main.do"
+
+
+def test_cors_and_db_hardcoded_passwords_removed():
+    """main.py 전체 CORS 정규식 제거 및 database.py/docker-compose.yml 기본 비밀번호 하드코딩 제거 검증"""
+    main_src = (BACKEND_DIR / "main.py").read_text(encoding="utf-8")
+    assert 'allow_origin_regex=r"^https?://.*"' not in main_src
+
+    db_src = (BACKEND_DIR / "database.py").read_text(encoding="utf-8")
+    assert '"abcd1234"' not in db_src
+    assert '"0000"' not in db_src
+
+    compose_src = (ROOT_DIR / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "POSTGRES_PASSWORD:-postgres" not in compose_src
