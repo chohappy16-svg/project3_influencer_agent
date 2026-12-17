@@ -93,4 +93,26 @@ def get_current_user(
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if user is None:
         raise credentials_exception
+    if user.is_active is False:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="비활성화된 계정입니다. 관리자에게 문의해 주세요.",
+        )
     return user
+
+
+def is_configured_admin_email(email: str) -> bool:
+    """환경변수 ADMIN_EMAILS(쉼표 구분)에 등록된 관리자 이메일인지 확인합니다."""
+    raw = os.getenv("ADMIN_EMAILS", "")
+    admin_emails = {e.strip().lower() for e in raw.split(",") if e.strip()}
+    return (email or "").strip().lower() in admin_emails
+
+
+def get_current_admin(current_user: models.User = Depends(get_current_user)) -> models.User:
+    """관리자(ADMIN) 권한을 가진 사용자만 통과시키는 의존성입니다."""
+    if (current_user.role or "USER").upper() != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="관리자 권한이 필요합니다.",
+        )
+    return current_user

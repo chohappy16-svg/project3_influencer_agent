@@ -27,6 +27,8 @@ class User(Base):
     email = Column(String(120), unique=True, index=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
     company_name = Column(String(100), nullable=True)
+    role = Column(String(20), default="USER", nullable=False, index=True)  # USER | ADMIN
+    is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     # 관계 정의
@@ -180,5 +182,24 @@ class TokenUsage(Base):
     user = relationship("User", back_populates="token_usages")
     campaign = relationship("Campaign", back_populates="token_usages")
 
-    user = relationship("User", back_populates="token_usages")
-    campaign = relationship("Campaign", back_populates="token_usages")
+
+class AdminAuditLog(Base):
+    """
+    6. 관리자 권한/상태 변경 감사 로그 모델 (Append-Only)
+    - 누가(actor), 언제(created_at), 누구의(target) 권한 또는 활성 상태를
+      어떻게(before -> after) 변경했는지 불변 이력으로 보존합니다.
+    - 회원 탈퇴 후에도 감사 추적이 유지되도록 이메일 스냅샷을 함께 저장합니다.
+    """
+
+    __tablename__ = "admin_audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    actor_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    actor_email = Column(String(120), nullable=False)
+    target_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    target_email = Column(String(120), nullable=False)
+    action = Column(String(40), nullable=False, index=True)  # ROLE_CHANGED | STATUS_CHANGED
+    before_value = Column(String(60), nullable=True)
+    after_value = Column(String(60), nullable=True)
+    summary = Column(String(255), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 import models
 from database import ACTIVE_DB_MODE, SQLALCHEMY_DATABASE_URL, engine, get_db
-from routers import auth, campaigns, fulfillment
+from routers import admin, auth, campaigns, fulfillment
 from telemetry import install_metrics
 
 # 1. ORM 메타데이터 기반 기본 테이블 생성
@@ -28,6 +28,12 @@ models.Base.metadata.create_all(bind=engine)
 try:
     _insp = inspect(engine)
     with engine.begin() as _conn:
+        if "users" in _insp.get_table_names():
+            _user_cols = [c["name"] for c in _insp.get_columns("users")]
+            if "role" not in _user_cols:
+                _conn.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR(20) DEFAULT 'USER'"))
+            if "is_active" not in _user_cols:
+                _conn.execute(text("ALTER TABLE users ADD COLUMN is_active BOOLEAN DEFAULT TRUE"))
         if "campaigns" in _insp.get_table_names():
             _camp_cols = [c["name"] for c in _insp.get_columns("campaigns")]
             if "preferred_format" not in _camp_cols:
@@ -93,6 +99,7 @@ app = FastAPI(
 install_metrics(app)
 
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(campaigns.router)
 app.include_router(campaigns.results_router)
 app.include_router(fulfillment.router)

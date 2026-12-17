@@ -4,6 +4,7 @@ import {
   Users,
   Dna,
   Settings,
+  ShieldCheck,
   LogOut,
   Menu,
   X,
@@ -21,11 +22,14 @@ export default function WorkspaceLayout({
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const isAdmin = (user?.role || '').toUpperCase() === 'ADMIN';
+
   const navItems = [
     { id: 'campaigns', label: '캠페인', icon: LayoutGrid, badge: campaignCount },
     { id: 'approved', label: '진행 후보', icon: Users },
     { id: 'dna', label: '브랜드 DNA', icon: Dna },
     { id: 'settings', label: '설정', icon: Settings },
+    ...(isAdmin ? [{ id: 'admin', label: '관리자 콘솔', icon: ShieldCheck }] : []),
   ];
 
   const handleNavClick = (id) => {

@@ -119,6 +119,8 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     user_id: int
     company_name: Optional[str] = None
+    role: str = "USER"
+    is_active: bool = True
     brand_url: Optional[str] = None
     brand_dna_summary: Optional[str] = None
 
@@ -127,6 +129,8 @@ class UserRead(BaseModel):
     id: int
     email: str
     company_name: Optional[str] = None
+    role: str = "USER"
+    is_active: bool = True
     created_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
@@ -136,6 +140,8 @@ class UserMeResponse(BaseModel):
     user_id: int
     email: str
     company_name: Optional[str] = None
+    role: str = "USER"
+    is_active: bool = True
     brand_url: Optional[str] = None
     brand_dna_summary: Optional[str] = None
 
@@ -575,3 +581,74 @@ class HumanConfirmResponse(BaseModel):
     result_id: int
     instagram_id: str
     is_human_confirmed: bool
+
+
+# ==============================================================================
+# 4. 관리자 콘솔 (Admin RBAC) 전용 스키마
+# ==============================================================================
+class AdminModelUsageItem(BaseModel):
+    model_name: str
+    calls: int = 0
+    total_tokens: int = 0
+    estimated_cost_usd: float = 0.0
+    estimated_cost_krw: float = 0.0
+    avg_latency_sec: float = 0.0
+
+
+class AdminOverviewResponse(BaseModel):
+    total_users: int = 0
+    active_users: int = 0
+    admin_users: int = 0
+    total_campaigns: int = 0
+    active_campaigns: int = 0
+    total_candidates: int = 0
+    approved_candidates: int = 0
+    total_tokens: int = 0
+    total_cost_usd: float = 0.0
+    total_cost_krw: float = 0.0
+    model_breakdown: List[AdminModelUsageItem] = Field(default_factory=list)
+
+
+class AdminUserItem(BaseModel):
+    id: int
+    email: str
+    company_name: Optional[str] = None
+    role: str = "USER"
+    is_active: bool = True
+    created_at: Optional[datetime] = None
+    campaign_count: int = 0
+    candidate_count: int = 0
+    total_tokens: int = 0
+    total_cost_krw: float = 0.0
+
+
+class AdminUserUpdateRequest(BaseModel):
+    role: Optional[Literal["USER", "ADMIN"]] = None
+    is_active: Optional[bool] = None
+
+
+class AdminCampaignItem(BaseModel):
+    id: int
+    title: str
+    product_name: Optional[str] = None
+    owner_email: str
+    owner_company: Optional[str] = None
+    status: str = "READY"
+    ai_creator_policy: str = "EXCLUDE_AI_CREATOR"
+    total_candidates: int = 0
+    approved_count: int = 0
+    is_deleted: bool = False
+    created_at: Optional[datetime] = None
+
+
+class AdminAuditLogItem(BaseModel):
+    id: int
+    actor_email: str
+    target_email: str
+    action: str
+    before_value: Optional[str] = None
+    after_value: Optional[str] = None
+    summary: str
+    created_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)

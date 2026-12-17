@@ -11,6 +11,7 @@ import CandidateComparePage from './pages/CandidateComparePage';
 import ApprovedCandidatesPage from './pages/ApprovedCandidatesPage';
 import BrandDnaSettingsPage from './pages/BrandDnaSettingsPage';
 import AccountSettingsPage from './pages/AccountSettingsPage';
+import AdminDashboardPage from './pages/AdminDashboardPage';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -311,6 +312,7 @@ export default function App() {
     approved: 'approved',
     dna: 'dna',
     settings: 'settings',
+    admin: 'admin',
   };
 
   const breadcrumbMap = {
@@ -323,6 +325,7 @@ export default function App() {
     approved: '선정 후보 관리',
     dna: '브랜드 DNA',
     settings: '계정 및 워크스페이스 설정',
+    admin: '관리자 운영 콘솔',
   };
 
   return (
@@ -477,6 +480,13 @@ export default function App() {
           user={user}
           onGoToDna={() => navigateTo('dna')}
           onLogout={handleLogout}
+        />
+      )}
+
+      {view === 'admin' && (
+        <AdminDashboardPage
+          user={user}
+          onBack={() => navigateTo('dashboard')}
         />
       )}
     </WorkspaceLayout>

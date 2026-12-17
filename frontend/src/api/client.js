@@ -132,4 +132,18 @@ export const campaignsApi = {
   },
 };
 
+export const adminApi = {
+  getOverview: () => apiClient.get('/api/admin/overview').then((r) => r.data),
+  listUsers: (q = '') =>
+    apiClient.get('/api/admin/users', { params: q ? { q } : undefined }).then((r) => r.data),
+  updateUser: (userId, payload) =>
+    apiClient.patch(`/api/admin/users/${userId}`, payload).then((r) => r.data),
+  listCampaigns: (includeDeleted = false) =>
+    apiClient
+      .get('/api/admin/campaigns', { params: { include_deleted: includeDeleted } })
+      .then((r) => r.data),
+  listAuditLogs: (limit = 100) =>
+    apiClient.get('/api/admin/audit-logs', { params: { limit } }).then((r) => r.data),
+};
+
 export default apiClient;

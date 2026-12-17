@@ -62,6 +62,8 @@ export default function AuthOnboardingPage({ onAuthSuccess }) {
         user_id: data.user_id,
         email: loginEmail,
         company_name: data.company_name || '내 워크스페이스',
+        role: data.role || 'USER',
+        is_active: data.is_active ?? true,
         brand_url: data.brand_url || '',
         brand_dna_summary: data.brand_dna_summary || '',
       });
@@ -104,6 +106,8 @@ export default function AuthOnboardingPage({ onAuthSuccess }) {
           user_id: loginRes.user_id,
           email: signupEmail,
           company_name: loginRes.company_name || companyName,
+          role: loginRes.role || 'USER',
+          is_active: loginRes.is_active ?? true,
           brand_url: brandUrl,
           brand_dna_summary: signupRes.brand_dna,
         },

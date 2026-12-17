@@ -20,7 +20,13 @@ from sqlalchemy.orm import Session
 
 import models
 import schemas
-from auth_utils import create_access_token, get_current_user, hash_password, verify_password
+from auth_utils import (
+    create_access_token,
+    get_current_user,
+    hash_password,
+    is_configured_admin_email,
+    verify_password,
+)
 from database import get_db
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
@@ -114,10 +120,13 @@ async def signup(req: schemas.UserSignupRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="이미 가입된 이메일입니다.")
 
     # 2. 유저 생성 (models.User.password_hash 컬럼에 Bcrypt 해시 저장)
+    assigned_role = "ADMIN" if is_configured_admin_email(req.email) else "USER"
     new_user = models.User(
         email=req.email,
         password_hash=hash_password(req.password),
         company_name=req.company_name,
+        role=assigned_role,
+        is_active=True,
     )
     db.add(new_user)
     db.commit()
@@ -155,14 +164,25 @@ def login(req: schemas.UserLoginRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="이메일 또는 비밀번호가 올바르지 않습니다.",
         )
+    if user.is_active is False:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="비활성화된 계정입니다. 관리자에게 문의해 주세요.",
+        )
+    if is_configured_admin_email(user.email) and (user.role or "USER").upper() != "ADMIN":
+        user.role = "ADMIN"
+        db.commit()
+        db.refresh(user)
 
-    token = create_access_token(data={"sub": str(user.id), "email": user.email})
+    token = create_access_token(data={"sub": str(user.id), "email": user.email, "role": user.role or "USER"})
     latest_dna = user.brand_dnas[-1] if user.brand_dnas else None
 
     return schemas.TokenResponse(
         access_token=token,
         user_id=user.id,
         company_name=user.company_name,
+        role=user.role or "USER",
+        is_active=True if user.is_active is None else bool(user.is_active),
         brand_url=latest_dna.brand_url if latest_dna else None,
         brand_dna_summary=latest_dna.full_dna_text if latest_dna else "",
     )
@@ -176,6 +196,8 @@ def get_my_profile(current_user: models.User = Depends(get_current_user)):
         user_id=current_user.id,
         email=current_user.email,
         company_name=current_user.company_name,
+        role=current_user.role or "USER",
+        is_active=True if current_user.is_active is None else bool(current_user.is_active),
         brand_url=latest_dna.brand_url if latest_dna else None,
         brand_dna_summary=latest_dna.full_dna_text if latest_dna else None,
     )
