@@ -171,17 +171,21 @@ async def extract_product_thumbnail(url: Optional[str]) -> Optional[str]:
 async def proxy_instagram_image(url: str = Query(..., description="프록시할 외부 이미지 URL")):
     """
     인스타그램 CDN 이미지의 Cross-Origin-Resource-Policy(CORP) 브라우저 차단을 우회해
-    안전하게 이미지를 중계합니다 (허용 도메인 화이트리스트 적용).
+    안전하게 이미지를 중계합니다 (엄격한 도메인 화이트리스트 + SSRF/리다이렉트 차단 적용).
     """
-    target = (url or "").strip()
+    try:
+        target = validate_public_http_url(url)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="허용되지 않은 이미지 URL입니다.")
+
     parsed = urlparse(target)
-    host = (parsed.hostname or "").lower()
+    host = (parsed.hostname or "").lower().rstrip(".")
     allowed_hosts = ("cdninstagram.com", "fbcdn.net", "instagram.com")
-    if parsed.scheme not in ("http", "https") or not any(host.endswith(h) for h in allowed_hosts):
+    if not any(host == h or host.endswith("." + h) for h in allowed_hosts):
         raise HTTPException(status_code=400, detail="허용되지 않은 이미지 도메인입니다.")
 
     try:
-        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=False) as client:
             resp = await client.get(
                 target,
                 headers={

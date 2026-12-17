@@ -141,3 +141,33 @@ def test_cors_and_db_hardcoded_passwords_removed():
 
     compose_src = (ROOT_DIR / "docker-compose.yml").read_text(encoding="utf-8")
     assert "POSTGRES_PASSWORD:-postgres" not in compose_src
+
+
+def test_image_proxy_blocks_spoofed_domains_and_internal_urls():
+    """image-proxy가 유사 도메인(evil-instagram.com)과 내부 IP URL을 400으로 차단하는지 검증"""
+    from fastapi.testclient import TestClient
+    import main
+
+    client = TestClient(main.app)
+    for bad_url in (
+        "https://evil-instagram.com/pic.jpg",
+        "https://notcdninstagram.com/pic.jpg",
+        "http://127.0.0.1:8001/metrics",
+    ):
+        resp = client.get("/api/campaigns/image-proxy", params={"url": bad_url})
+        assert resp.status_code == 400, f"Expected 400 for {bad_url}, got {resp.status_code}"
+
+
+def test_health_and_db_status_protect_internal_schema():
+    """루트 헬스체크는 테이블 목록을 노출하지 않고, /api/db-status는 관리자 인증을 요구하는지 검증"""
+    from fastapi.testclient import TestClient
+    import main
+
+    client = TestClient(main.app)
+    health_resp = client.get("/")
+    assert health_resp.status_code == 200
+    assert "created_tables" not in health_resp.json()
+
+    db_status_resp = client.get("/api/db-status")
+    assert db_status_resp.status_code in (401, 403)
+

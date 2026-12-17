@@ -19,6 +19,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 import models
+from auth_utils import get_current_admin
 from database import ACTIVE_DB_MODE, SQLALCHEMY_DATABASE_URL, engine, get_db
 from routers import admin, auth, campaigns, fulfillment
 from telemetry import install_metrics
@@ -129,21 +130,19 @@ app.add_middleware(
 
 @app.get("/")
 def health_check():
-    """기본 헬스체크 및 PostgreSQL 5대 테이블 생성 확인 엔드포인트"""
-    inspector = inspect(engine)
-    table_names = inspector.get_table_names()
+    """기본 헬스체크 엔드포인트 (내부 DB 메타정보 비노출)"""
     return {
         "status": "ok",
-        "message": "InfluenceOps 백엔드 및 PostgreSQL 연결 완료!",
-        "active_db_mode": ACTIVE_DB_MODE,
-        "created_tables": table_names,
-        "table_count": len(table_names),
+        "message": "InfluenceOps API 서버가 정상 동작 중입니다.",
     }
 
 
 @app.get("/api/db-status")
-def check_database_status(db: Session = Depends(get_db)):
-    """PostgreSQL 연결 상태 및 5대 핵심 테이블(users, brand_dnas, campaigns, influencer_results, token_usages) 검증"""
+def check_database_status(
+    _admin: models.User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """관리자 전용 DB 연결 상태 및 5대 핵심 테이블 검증"""
     inspector = inspect(engine)
     tables = inspector.get_table_names()
     expected_5 = ["users", "brand_dnas", "campaigns", "influencer_results", "token_usages"]
